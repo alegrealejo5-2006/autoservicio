@@ -106,32 +106,52 @@ let view = 'vender', caja = null, cart = Array.isArray(guardado.cart) ? guardado
 const CAM_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>';
 function loadScript(src){ return new Promise((ok, ko) => { if ([...document.scripts].some(s => s.src === src)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar el lector de códigos')); document.head.appendChild(s); }); }
 // Escanear códigos de barras con la cámara del celular (o de la PC)
-async function camScan(onCode){
+const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+const zxReader = () => { const h = new Map(); h.set(ZXing.DecodeHintType.TRY_HARDER, true); return new ZXing.BrowserMultiFormatReader(h); };
+function camScan(onCode){
   document.getElementById('cam')?.remove();
   const ov = document.createElement('div'); ov.id = 'cam';
-  ov.innerHTML = `<div class="vw"><video playsinline muted autoplay></video><div class="ln"></div></div><p id="camst">Apuntá la cámara al código de barras</p><button class="btn sec" id="camx" style="min-width:160px">Cerrar</button>`;
+  ov.innerHTML = `<div class="vw"><video playsinline muted autoplay></video><div class="ln"></div></div><p id="camst">Abriendo la cámara…</p>
+    <div class="row" style="justify-content:center"><label class="btn acc" style="flex-direction:row;color:#fff;font-size:15px">Sacar foto del código<input type="file" accept="image/*" capture="environment" id="camfoto" style="display:none"></label>
+    <button class="btn sec" id="camx" style="min-width:120px">Cerrar</button></div>`;
   document.body.appendChild(ov);
-  const v = ov.querySelector('video'); let stop = () => {}, done = false;
+  const v = ov.querySelector('video'), st0 = ov.querySelector('#camst'); let stop = () => {}, done = false;
   const cerrar = () => { done = true; try { stop(); } catch(e){} ov.remove(); };
   ov.querySelector('#camx').onclick = cerrar;
   const hit = code => { if (done) return; navigator.vibrate?.(60); cerrar(); onCode(String(code).trim()); };
-  try {
+  // Alternativa sin permiso de cámara: foto con la app de cámara del teléfono
+  ov.querySelector('#camfoto').onchange = async e => { const f = e.target.files[0]; if (!f) return;
+    st0.textContent = 'Leyendo la foto…';
+    try { await loadScript(ZXING_URL); const url = URL.createObjectURL(f); const r = await zxReader().decodeFromImageUrl(url); URL.revokeObjectURL(url); hit(r.getText()); }
+    catch(err) { st0.textContent = 'No se pudo leer el código en la foto. Sacala más cerca, con buena luz y el código derecho.'; e.target.value = ''; } };
+  if (!navigator.mediaDevices?.getUserMedia) { st0.textContent = 'Este navegador no permite usar la cámara en vivo. Usá "Sacar foto del código".'; return; }
+  // Se pide la cámara en el mismo toque (iPhone lo exige)
+  navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' } }, audio:false }).then(async st => {
+    if (done) { st.getTracks().forEach(t => t.stop()); return; }
+    const pararCam = () => st.getTracks().forEach(t => t.stop());
+    stop = pararCam; st0.textContent = 'Apuntá la cámara al código de barras';
     if ('BarcodeDetector' in window) {
-      const det = new BarcodeDetector({ formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'] });
-      const st = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' }, audio:false });
-      if (done) { st.getTracks().forEach(t => t.stop()); return; }
-      v.srcObject = st; await v.play(); let raf;
-      stop = () => { cancelAnimationFrame(raf); st.getTracks().forEach(t => t.stop()); };
+      v.srcObject = st; await v.play().catch(()=>{});
+      const det = new BarcodeDetector({ formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'] }); let raf;
+      stop = () => { cancelAnimationFrame(raf); pararCam(); };
       const loop = async () => { if (done) return; try { const r = await det.detect(v); if (r && r[0]) return hit(r[0].rawValue); } catch(e){} raf = requestAnimationFrame(loop); };
       loop();
     } else {
-      await loadScript('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js');
-      if (done) return;
-      const reader = new ZXing.BrowserMultiFormatReader(); stop = () => reader.reset();
-      await reader.decodeFromConstraints({ video:{ facingMode:'environment' }, audio:false }, v, res => { if (res) hit(res.getText()); });
+      await loadScript(ZXING_URL); if (done) return pararCam();
+      const reader = zxReader(); stop = () => { try { reader.reset(); } catch(e){} pararCam(); };
+      reader.decodeFromStream(st, v, res => { if (res) hit(res.getText()); });
     }
-  } catch(e) { const m = ov.querySelector('#camst'); if (m) m.innerHTML = 'No se pudo abrir la cámara (' + esc(e.message || e.name) + '). Dale permiso de cámara al navegador para esta página y probá de nuevo.'; }
+  }).catch(e => {
+    if (done) return;
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), chromeIOS = /CriOS/.test(navigator.userAgent);
+    st0.innerHTML = 'No se pudo abrir la cámara en vivo.<br>' + (ios
+      ? `Para habilitarla: <b>Ajustes del iPhone → ${chromeIOS ? 'Chrome' : 'Safari'} → Cámara → Permitir</b>${chromeIOS ? '' : ' (y en Safari: Ajustes → Safari → Cámara → Permitir)'}. Después cerrá y volvé a abrir la página.`
+      : 'Permití la cámara para esta página en la configuración del navegador (ícono del candado junto a la dirección).')
+      + '<br>Mientras tanto podés usar <b>"Sacar foto del código"</b>.';
+  });
 }
+// En celulares se precarga el lector para que la cámara arranque rápido
+if (TOUCH && !('BarcodeDetector' in window)) setTimeout(() => loadScript(ZXING_URL).catch(()=>{}), 2500);
 
 // ===================== LOGIN =====================
 async function start(){
