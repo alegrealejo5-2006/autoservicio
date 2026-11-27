@@ -53,14 +53,14 @@ tr.low td{background:#fff4e8}
 #modal{position:fixed;inset:0;background:rgba(10,20,15,.45);display:none;align-items:flex-start;justify-content:center;padding:6vh 12px;z-index:50;overflow:auto}
 #modal.on{display:flex}#modal .box{background:#fff;border-radius:14px;padding:20px;width:min(640px,100%);box-shadow:0 20px 60px rgba(0,0,0,.25)}
 #modal h3{margin:0 0 14px;font-size:19px}
-#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:60}
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:90}
 .toast{background:var(--side);color:#fff;padding:12px 16px;border-radius:10px;max-width:360px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
 .toast.err{background:var(--bad)}.toast.warn{background:var(--acc)}
 .login{max-width:380px;margin:12vh auto}.empty{padding:28px;text-align:center;color:var(--mut)}
 .medios{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.medios button.on{outline:3px solid var(--acc)}
 .qrbox{display:flex;justify-content:center;padding:12px;background:#fff;border-radius:12px}.qrbox svg{width:min(320px,80vw);height:auto}
 .alias{font-size:26px;font-weight:800;letter-spacing:.5px}
-.mob{display:none}.scanrow{display:flex;gap:8px}.scanrow .scan{flex:1}.cambtn{flex:none;width:58px;border:2px solid var(--pri);border-radius:8px;background:#fff;color:var(--pri);cursor:pointer;display:grid;place-items:center}.cambtn svg{width:28px;height:28px}.qbtn{border:0;background:#e8eeeb;border-radius:6px;width:30px;height:32px;font-size:18px;cursor:pointer;vertical-align:middle}#cam{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px}#cam .vw{position:relative;width:min(520px,100%);border-radius:14px;overflow:hidden;background:#000}#cam video{width:100%;display:block;max-height:65vh;object-fit:cover}#cam .ln{position:absolute;left:8%;right:8%;top:50%;height:2px;background:#ff3b30;box-shadow:0 0 10px #ff3b30}#cam p{color:#fff;text-align:center}.aviso{background:#fff4e8;border:1px solid #f3c58a;border-radius:10px;padding:10px 12px;margin-bottom:12px}.results div{padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}.results div:hover{background:#eef6f2}
+.mob{display:none}.scanrow{display:flex;gap:8px}.scanrow .scan{flex:1}.cambtn{flex:none;width:58px;border:2px solid var(--pri);border-radius:8px;background:#fff;color:var(--pri);cursor:pointer;display:grid;place-items:center}.cambtn svg{width:28px;height:28px}.qbtn{border:0;background:#e8eeeb;border-radius:6px;width:30px;height:32px;font-size:18px;cursor:pointer;vertical-align:middle}#cam{position:fixed;inset:0;background:#0b0f0d;z-index:80;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px}#cam .vw{position:relative;width:min(520px,100%);border-radius:14px;overflow:hidden;background:#000}#cam video{width:100%;display:block;max-height:65vh;object-fit:cover}#cam .mira{position:absolute;left:5%;right:5%;top:15%;bottom:15%;border:3px solid rgba(255,255,255,.85);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}#cam .mira i{position:absolute;left:4%;right:4%;top:50%;height:2px;background:#ff3b30;box-shadow:0 0 10px #ff3b30;animation:barr 1.6s ease-in-out infinite alternate}@keyframes barr{from{top:12%}to{top:88%}}#cam .flash{position:absolute;inset:0;background:#3ddc84;opacity:0;pointer-events:none}#cam .flash.on{animation:fl .45s}@keyframes fl{from{opacity:.55}to{opacity:0}}#cam #camok{font-weight:700;font-size:18px;min-height:1.2em;margin:4px 0}#cam .camctl .btn{min-height:40px;padding:8px 12px}#cam p{color:#fff;text-align:center}.aviso{background:#fff4e8;border:1px solid #f3c58a;border-radius:10px;padding:10px 12px;margin-bottom:12px}.results div{padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}.results div:hover{background:#eef6f2}
 @media(max-width:900px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr}nav{height:auto;position:sticky;top:0;z-index:40;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;padding:6px 8px;gap:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav>*{flex:none!important;min-width:auto!important}nav{align-items:center}nav .brand{padding:9px 8px;white-space:nowrap;font-size:15px}nav button{white-space:nowrap;padding:9px 11px;flex:none}nav .foot{margin:0;padding:6px 8px;white-space:nowrap;flex:none;display:flex;gap:10px;align-items:center}nav .foot br{display:none}nav .foot .cj{display:none}.kb{display:none}.pc{display:none}.mob{display:block!important}input,select,textarea{font-size:16px}.scan{font-size:18px;padding:12px}.total{font-size:38px}#modal{padding:2vh 6px}#modal .box{padding:16px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.medios{grid-template-columns:repeat(2,1fr)}th,td{padding:7px 6px}.grid2{grid-template-columns:1fr}.form{grid-template-columns:1fr}main{padding:14px}}
 @media print{body *{visibility:hidden}#ticket,#ticket *{visibility:visible}#ticket{position:absolute;left:0;top:0;width:58mm;font:12px monospace}}
 </style>
@@ -104,54 +104,233 @@ const KCART = 'autoservicio_venta_en_curso';
 const guardado = (() => { try { return JSON.parse(localStorage.getItem(KCART) || 'null') || {}; } catch(e){ return {}; } })();
 let view = 'vender', caja = null, cart = Array.isArray(guardado.cart) ? guardado.cart : [], descuento = Number(guardado.descuento) || 0, cats = [], provs = [], notifCount = 0, cfg = {}, rol = null;
 const CAM_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>';
-function loadScript(src){ return new Promise((ok, ko) => { if ([...document.scripts].some(s => s.src === src)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar el lector de códigos')); document.head.appendChild(s); }); }
-// Escanear códigos de barras con la cámara del celular (o de la PC)
-const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
-const zxReader = () => { const h = new Map(); h.set(ZXing.DecodeHintType.TRY_HARDER, true); return new ZXing.BrowserMultiFormatReader(h); };
-function camScan(onCode){
-  document.getElementById('cam')?.remove();
-  const ov = document.createElement('div'); ov.id = 'cam';
-  ov.innerHTML = `<div class="vw"><video playsinline muted autoplay></video><div class="ln"></div></div><p id="camst">Abriendo la cámara…</p>
-    <div class="row" style="justify-content:center"><label class="btn acc" style="flex-direction:row;color:#fff;font-size:15px">Sacar foto del código<input type="file" accept="image/*" capture="environment" id="camfoto" style="display:none"></label>
-    <button class="btn sec" id="camx" style="min-width:120px">Cerrar</button></div>`;
-  document.body.appendChild(ov);
-  const v = ov.querySelector('video'), st0 = ov.querySelector('#camst'); let stop = () => {}, done = false;
-  const cerrar = () => { done = true; try { stop(); } catch(e){} ov.remove(); };
-  ov.querySelector('#camx').onclick = cerrar;
-  const hit = code => { if (done) return; navigator.vibrate?.(60); cerrar(); onCode(String(code).trim()); };
-  // Alternativa sin permiso de cámara: foto con la app de cámara del teléfono
-  ov.querySelector('#camfoto').onchange = async e => { const f = e.target.files[0]; if (!f) return;
-    st0.textContent = 'Leyendo la foto…';
-    try { await loadScript(ZXING_URL); const url = URL.createObjectURL(f); const r = await zxReader().decodeFromImageUrl(url); URL.revokeObjectURL(url); hit(r.getText()); }
-    catch(err) { st0.textContent = 'No se pudo leer el código en la foto. Sacala más cerca, con buena luz y el código derecho.'; e.target.value = ''; } };
-  if (!navigator.mediaDevices?.getUserMedia) { st0.textContent = 'Este navegador no permite usar la cámara en vivo. Usá "Sacar foto del código".'; return; }
-  // Se pide la cámara en el mismo toque (iPhone lo exige)
-  navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' } }, audio:false }).then(async st => {
-    if (done) { st.getTracks().forEach(t => t.stop()); return; }
-    const pararCam = () => st.getTracks().forEach(t => t.stop());
-    stop = pararCam; st0.textContent = 'Apuntá la cámara al código de barras';
-    if ('BarcodeDetector' in window) {
-      v.srcObject = st; await v.play().catch(()=>{});
-      const det = new BarcodeDetector({ formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'] }); let raf;
-      stop = () => { cancelAnimationFrame(raf); pararCam(); };
-      const loop = async () => { if (done) return; try { const r = await det.detect(v); if (r && r[0]) return hit(r[0].rawValue); } catch(e){} raf = requestAnimationFrame(loop); };
-      loop();
-    } else {
-      await loadScript(ZXING_URL); if (done) return pararCam();
-      const reader = zxReader(); stop = () => { try { reader.reset(); } catch(e){} pararCam(); };
-      reader.decodeFromStream(st, v, res => { if (res) hit(res.getText()); });
-    }
-  }).catch(e => {
-    if (done) return;
-    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), chromeIOS = /CriOS/.test(navigator.userAgent);
-    st0.innerHTML = 'No se pudo abrir la cámara en vivo.<br>' + (ios
-      ? `Para habilitarla: <b>Ajustes del iPhone → ${chromeIOS ? 'Chrome' : 'Safari'} → Cámara → Permitir</b>${chromeIOS ? '' : ' (y en Safari: Ajustes → Safari → Cámara → Permitir)'}. Después cerrá y volvé a abrir la página.`
-      : 'Permití la cámara para esta página en la configuración del navegador (ícono del candado junto a la dirección).')
-      + '<br>Mientras tanto podés usar <b>"Sacar foto del código"</b>.';
-  });
+function loadScript(src){ return new Promise((ok, ko) => { const prev = [...document.scripts].find(s => s.src === src); if (prev && prev.dataset.ok) return ok(); if (prev) prev.remove();
+  const s = document.createElement('script'); s.src = src; s.crossOrigin = 'anonymous'; s.onload = () => { s.dataset.ok = 1; ok(); }; s.onerror = () => { s.remove(); ko(new Error('No se pudo cargar el lector de códigos (revisá internet)')); }; document.head.appendChild(s); }); }
+
+// ===================== LECTOR DE CÓDIGOS =====================
+// Limpia lo que manda la pistola o la cámara: prefijos AIM (]E0), caracteres invisibles, espacios, tildes del teclado
+function normCode(raw){
+  return String(raw ?? '').replace(/^\][A-Za-z][0-9A-Za-z]/, '').replace(/[\x00-\x1f\x7f­​-‏⁠﻿]/g, '')
+    .replace(/\s+/g, '').replace(/'/g, '-').toUpperCase();
 }
-// En celulares se precarga el lector para que la cámara arranque rápido
-if (TOUCH && !('BarcodeDetector' in window)) setTimeout(() => loadScript(ZXING_URL).catch(()=>{}), 2500);
+// Dígito verificador de EAN-8 / UPC-A / EAN-13 / GTIN-14
+function validGTIN(s){ if (!/^(\d{8}|\d{12,14})$/.test(s)) return false; let sum = 0;
+  for (let i = s.length - 2, w = 3; i >= 0; i--, w = 4 - w) sum += +s[i] * w; return (10 - sum % 10) % 10 === +s[s.length - 1]; }
+// UPC-E (8 dígitos) → UPC-A (12 dígitos)
+function upcE2A(e){ if (!/^[01]\d{7}$/.test(e)) return null; const d = e.slice(1, 7), l = d[5]; let m;
+  if (l <= '2') m = d.slice(0, 2) + l + '0000' + d.slice(2, 5); else if (l === '3') m = d.slice(0, 3) + '00000' + d.slice(3, 5);
+  else if (l === '4') m = d.slice(0, 4) + '00000' + d[4]; else m = d.slice(0, 5) + '0000' + l; return e[0] + m + e[7]; }
+// Claves de búsqueda: un mismo producto se encuentra con o sin ceros adelante (UPC-A 12 = EAN-13 con 0 = GTIN-14) y en UPC-E
+function codeKeys(raw){ const c = normCode(raw); if (!c) return []; if (!/^\d+$/.test(c)) return [c];
+  const k = new Set([c.replace(/^0+(?=\d)/, '')]); const a = upcE2A(c); if (a && validGTIN(a)) k.add(a.replace(/^0+(?=\d)/, '')); return [...k]; }
+// Variantes tal como podrían estar guardadas en la base
+function codeVariants(raw){ const c = normCode(raw), v = new Set(); if (!c) return [];
+  v.add(c); v.add(String(raw ?? '').trim()); v.add(c.toLowerCase());
+  for (const k of codeKeys(c)) { v.add(k); if (/^\d+$/.test(k)) for (const n of [8, 12, 13, 14]) if (n > k.length) v.add(k.padStart(n, '0')); }
+  return [...v].filter(Boolean); }
+
+// Catálogo en memoria: cada lectura se resuelve al instante, sin esperar a internet
+const PC = { byKey: new Map(), byId: new Map(), at: null, loading: null, ok: false };
+function pcPut(p){
+  if (!p || p.id == null) return; const old = PC.byId.get(p.id);
+  if (old?._keys) old._keys.forEach(k => { if (PC.byKey.get(k)?.id === p.id) PC.byKey.delete(k); });
+  PC.byId.delete(p.id); if (p.activo === false) return;
+  p._keys = codeKeys(p.codigo_barras); PC.byId.set(p.id, p); p._keys.forEach(k => PC.byKey.set(k, p)); }
+function loadProdCache(full){
+  if (PC.loading) return PC.loading;
+  PC.loading = (async () => {
+    const desde = PC.at, marca = new Date(Date.now() - 10000).toISOString(), inc = !full && desde, nuevos = [];
+    for (let from = 0; ; from += 1000) {
+      let q = sb.from('productos').select('*').order('id').range(from, from + 999);
+      q = inc ? q.or(`updated_at.gte."${desde}",created_at.gte."${desde}"`) : q.eq('activo', true);
+      const r = await q; if (r.error) throw r.error; nuevos.push(...r.data); if (r.data.length < 1000) break; }
+    if (!inc) { PC.byKey.clear(); PC.byId.clear(); }
+    nuevos.forEach(pcPut); PC.at = marca; PC.ok = true;
+  })().finally(() => { PC.loading = null; });
+  return PC.loading; }
+function findLocal(code){ for (const k of codeKeys(code)) { const p = PC.byKey.get(k); if (p) return p; } return null; }
+// Busca primero en memoria y, si no está, en la base (con todas las variantes del código, también los dados de baja)
+async function findProduct(code){
+  const loc = findLocal(code); if (loc) return { p: loc };
+  const vs = codeVariants(code); if (!vs.length) return null;
+  const r = await sb.from('productos').select('*').in('codigo_barras', vs).limit(10); if (r.error) throw r.error;
+  const act = r.data.find(x => x.activo); if (act) { pcPut(act); return { p: act }; }
+  return r.data[0] ? { inactivo: r.data[0] } : null; }
+function reactivarProducto(p, after){
+  modal('Producto dado de baja', `<p><b>${esc(p.nombre)}</b> (código ${esc(p.codigo_barras || '')}) estaba dado de baja, por eso no se podía vender ni volver a cargar.</p><p>¿Lo reactivás? Vas a poder revisar el precio y el stock.</p>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn sec" id="cx">Cancelar</button><button class="btn" id="ok" autofocus>Reactivar</button></div>`, b => {
+    b.querySelector('#cx').onclick = closeModal;
+    b.querySelector('#ok').onclick = async () => { const np = chk(await sb.from('productos').update({ activo: true }).eq('id', p.id).select().single()); pcPut(np);
+      toast('Producto reactivado'); editProducto(np, after); }; }); }
+
+// Sonidos de confirmación / error
+let AC = null;
+function beep(ok){ try { AC ||= new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); const t = AC.currentTime;
+  const tone = (f, s, d) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.07, t + s); g.gain.exponentialRampToValueAtTime(.0001, t + s + d); o.connect(g).connect(AC.destination); o.start(t + s); o.stop(t + s + d + .02); };
+  if (ok) tone(1950, 0, .08); else { tone(330, 0, .13); tone(330, .19, .13); } navigator.vibrate?.(ok ? 50 : [80, 60, 80]); } catch(e){} }
+
+// Cola: las lecturas se procesan en orden, ninguna pisa a la otra aunque se escanee muy rápido
+let scanQ = Promise.resolve();
+const enqueueScan = (v, fn) => (scanQ = scanQ.then(() => fn(v)).catch(e => console.error(e)));
+
+// Pistola lectora: detecta la ráfaga de teclas aunque el cursor no esté en el lector (también si la pistola manda Tab o no manda Enter)
+const KB = { buf: '', start: 0, last: 0, tgt: null, tm: null, fueRafaga: false };
+function scanSink(){
+  if ($('#modal').classList.contains('on')) { const bq = $('#mbox #bq'); return bq?._submitCode || null; }
+  return view === 'vender' && $('#scan') ? (c => enqueueScan(c, x => handleScan(x, true))) : null; }
+const esLector = el => el && (el.id === 'scan' || el.id === 'bq' || el.name === 'codigo_barras');
+function rafagaRapida(n){ return KB.buf.length >= n && (KB.last - KB.start) / Math.max(1, KB.buf.length - 1) < 40; }
+function cerrarRafaga(){ const code = KB.buf, t = KB.tgt; KB.buf = ''; KB.fueRafaga = true;
+  if (esLector(t)) return t._submit?.();                       // ya está escrito en el lector: se envía
+  const sink = scanSink(); if (!sink) return;
+  if (t && 'value' in t && typeof t.value === 'string' && t.value.endsWith(code)) { t.value = t.value.slice(0, -code.length); t.dispatchEvent(new Event('input', { bubbles: true })); }
+  sink(code); }
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+  const now = performance.now(); clearTimeout(KB.tm);
+  if (e.key.length === 1) {
+    if (now - KB.last > 60) { KB.buf = ''; KB.start = now; KB.tgt = e.target; }
+    KB.buf += e.key; KB.last = now;
+    // Pistolas configuradas sin Enter: si llegó una ráfaga y se cortó, se toma igual
+    KB.tm = setTimeout(() => { if (rafagaRapida(8)) cerrarRafaga(); else KB.buf = ''; }, 140);
+    if (!esLector(e.target) && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && scanSink()) e.preventDefault();
+    return; }
+  if (e.key === 'Enter' || e.key === 'Tab') {
+    const r = now - KB.last < 100 && rafagaRapida(4); KB.fueRafaga = r;
+    if (!r || e.target?.name === 'codigo_barras' || (esLector(e.target) && e.key === 'Enter')) { KB.buf = ''; return; }
+    if (!scanSink() && !esLector(e.target)) {
+      // Ventana abierta (por ejemplo el cobro): la lectura no debe confirmar nada por accidente
+      if ($('#modal').classList.contains('on')) { e.preventDefault(); e.stopPropagation(); const t = e.target, code = KB.buf;
+        if (t && typeof t.value === 'string' && t.value.endsWith(code)) { t.value = t.value.slice(0, -code.length); t.dispatchEvent(new Event('input', { bubbles: true })); }
+        beep(false); toast('Terminá o cerrá esta ventana antes de seguir escaneando', 'warn'); }
+      KB.buf = ''; return; }
+    e.preventDefault(); e.stopPropagation(); cerrarRafaga(); }
+}, true);
+
+// ---------- Cámara ----------
+const BD_URL = 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.5/dist/iife/ponyfill.js';
+const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code', 'data_matrix'];
+const GTIN_F = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+let detP = null;
+// Usa el lector nativo del teléfono (Android) y, si no hay (iPhone, PC), el motor ZXing-C++ en WebAssembly
+function getDetector(){ return detP ||= (async () => {
+  if ('BarcodeDetector' in window) { try { const sup = await BarcodeDetector.getSupportedFormats(); const f = FORMATOS.filter(x => sup.includes(x));
+    if (f.includes('ean_13') && f.includes('code_128')) return { det: new BarcodeDetector({ formats: f }), nativo: true }; } catch(e){} }
+  await loadScript(BD_URL); await BarcodeDetectionAPI.prepareZXingModule({ fireImmediately: true });
+  return { det: new BarcodeDetectionAPI.BarcodeDetector({ formats: FORMATOS }), nativo: false };
+})().catch(e => { detP = null; throw e; }); }
+// Lector viejo (respaldo si no carga el nuevo)
+const zxReader = () => { const h = new Map(); h.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  const F = ZXing.BarcodeFormat; h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF, F.QR_CODE]);
+  return new ZXing.BrowserMultiFormatReader(h, 120); };
+// Una lectura es confiable si es EAN/UPC con dígito verificador correcto; los demás formatos necesitan dos lecturas iguales seguidas
+function evaluarLectura(r){ const raw = normCode(r.rawValue); if (!raw) return null;
+  if (GTIN_F.includes(r.format) || (!r.format && /^\d{8,14}$/.test(raw))) { const g = r.format === 'upc_e' ? upcE2A(raw.padStart(8, '0')) : raw; return g && validGTIN(g) ? { code: raw, seguro: true } : null; }
+  return { code: raw, seguro: false }; }
+const CAM_KEY = 'autoservicio_camara', ZOOM_KEY = 'autoservicio_zoom';
+/**
+ * Abre la cámara y lee códigos. onCode(code) puede devolver un texto (lo que se agregó) o una promesa.
+ * opts.continuo: la cámara queda abierta para seguir escaneando (Vender e Ingreso de mercadería).
+ */
+function camScan(onCode, opts = {}){
+  document.getElementById('cam')?.remove();
+  const continuo = !!opts.continuo, ov = document.createElement('div'); ov.id = 'cam';
+  ov.innerHTML = `<div class="vw"><video playsinline muted autoplay></video><div class="mira"><i></i></div><div class="flash"></div></div>
+    <p id="camst">Abriendo la cámara…</p><p id="camok"></p>
+    <div class="row camctl" style="justify-content:center"><button class="btn sec" id="camtorch" style="display:none">Linterna</button><button class="btn sec" id="camsw" style="display:none">Cambiar cámara</button>
+    <label id="camzl" style="display:none;color:#fff;flex-direction:row;align-items:center;gap:6px">Zoom <input type="range" id="camz" style="width:110px"></label></div>
+    <div class="row" style="justify-content:center"><label class="btn acc" style="flex-direction:row;color:#fff;font-size:15px">Sacar foto del código<input type="file" accept="image/*" capture="environment" id="camfoto" style="display:none"></label>
+    <button class="btn ${continuo ? '' : 'sec'}" id="camx" style="min-width:120px">${continuo ? 'Listo' : 'Cerrar'}</button></div>`;
+  document.body.appendChild(ov);
+  const v = ov.querySelector('video'), st0 = ov.querySelector('#camst'), okEl = ov.querySelector('#camok');
+  let stream = null, timer = null, done = false, busy = false, prev = null, ultimo = { code: null, visto: 0 }, n = 0, pausa = 0, fallos = 0;
+  let zx = null, zxModo = false;
+  const parar = () => { clearTimeout(timer); try { zx?.reset(); } catch(e){} zx = null; stream?.getTracks().forEach(t => t.stop()); stream = null; };
+  const iniciarZx = () => { clearTimeout(timer); zx = zxReader();
+    zx.decodeFromStream(stream, v, res => { if (!res) return; const c = normCode(res.getText()); if (c && (!/^\d{8,14}$/.test(c) || validGTIN(c))) hit(c); }); };
+  const cerrar = () => { if (done) return; done = true; parar(); ov.remove(); document.removeEventListener('keydown', esc_, true); };
+  const ctl = { cerrar };
+  const esc_ = e => { if (e.key === 'Escape') { e.stopPropagation(); cerrar(); } }; document.addEventListener('keydown', esc_, true);
+  ov.querySelector('#camx').onclick = cerrar;
+  const hit = async code => {
+    if (done) return; const now = Date.now();
+    if (code === ultimo.code && now - ultimo.visto < 1500) { ultimo.visto = now; return; }   // el mismo código sigue frente a la cámara
+    ultimo = { code, visto: now };
+    if (!continuo) { beep(true); cerrar(); return onCode(code); }
+    pausa = now + 650; ov.querySelector('.flash').classList.remove('on'); void ov.offsetWidth; ov.querySelector('.flash').classList.add('on');
+    try { const r = await onCode(code); if (done) return; if (r === false) { okEl.innerHTML = `<span style="color:#ffb4ab">✕ No se pudo agregar ${esc(code)}</span>`; return; }
+      n++; beep(true); okEl.innerHTML = `✓ ${esc(typeof r === 'string' ? r : code)}<br><span style="font-weight:400;font-size:14px">${n} ${n === 1 ? 'lectura' : 'lecturas'} · seguí escaneando o tocá Listo</span>`;
+    } catch(e) { okEl.textContent = '✕ ' + e.message; } };
+  // Foto: sirve aunque no haya permiso de cámara en vivo
+  ov.querySelector('#camfoto').onchange = async e => { const f = e.target.files[0]; if (!f) return; st0.textContent = 'Leyendo la foto…';
+    try { const { det } = await getDetector(); const img = await createImageBitmap(f); const rs = await det.detect(img);
+      const r = rs.map(x => ({ x, c: normCode(x.rawValue) })).find(o => o.c && (!GTIN_F.includes(o.x.format) || validGTIN(o.x.format === 'upc_e' ? upcE2A(o.c) || '' : o.c)));
+      if (!r) throw new Error('sin código'); ultimo.code = null; await hit(r.c); if (continuo && !done) st0.textContent = 'Apuntá la cámara al código de barras'; }
+    catch(err) { try { await loadScript(ZXING_URL); const url = URL.createObjectURL(f); const r = await zxReader().decodeFromImageUrl(url); URL.revokeObjectURL(url); ultimo.code = null; await hit(normCode(r.getText())); }
+      catch(e2) { beep(false); st0.textContent = 'No se pudo leer el código en la foto. Sacala más cerca, con buena luz y el código derecho.'; } }
+    e.target.value = ''; };
+  if (!navigator.mediaDevices?.getUserMedia) { st0.textContent = 'Este navegador no permite usar la cámara en vivo. Usá "Sacar foto del código".'; return ctl; }
+  const errorCam = () => { const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), chromeIOS = /CriOS/.test(navigator.userAgent);
+    st0.innerHTML = 'No se pudo abrir la cámara en vivo.<br>' + (ios
+      ? `Para habilitarla: <b>Ajustes del iPhone → ${chromeIOS ? 'Chrome' : 'Safari'} → Cámara → Permitir</b>. Después cerrá y volvé a abrir la página.`
+      : 'Permití la cámara para esta página en la configuración del navegador (ícono del candado junto a la dirección).') + '<br>Mientras tanto podés usar <b>"Sacar foto del código"</b>.'; };
+  const HD = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+  const pedir = async devId => { const intentos = [devId ? { deviceId: { exact: devId }, ...HD } : null, { facingMode: { ideal: 'environment' }, ...HD }, { facingMode: 'environment' }, true].filter(Boolean);
+    let err; for (const video of intentos) { try { return await navigator.mediaDevices.getUserMedia({ video, audio: false }); } catch(e) { err = e; if (e.name === 'NotAllowedError') break; } } throw err; };
+  const ajustes = async () => {
+    const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities?.() || {};
+    try { if (cap.focusMode?.includes('continuous')) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch(e){}
+    const tb = ov.querySelector('#camtorch'); if (cap.torch) { let on = false; tb.style.display = ''; tb.onclick = async () => { on = !on; try { await tr.applyConstraints({ advanced: [{ torch: on }] }); tb.classList.toggle('acc', on); } catch(e){} }; } else tb.style.display = 'none';
+    const zl = ov.querySelector('#camzl'), z = ov.querySelector('#camz');
+    if (cap.zoom && cap.zoom.max > cap.zoom.min) { zl.style.display = 'flex'; z.min = cap.zoom.min; z.max = Math.min(cap.zoom.max, 8); z.step = cap.zoom.step || 0.1;
+      const zg = Math.min(+z.max, Math.max(+z.min, +localStorage.getItem(ZOOM_KEY) || tr.getSettings().zoom || cap.zoom.min)); z.value = zg;
+      try { await tr.applyConstraints({ advanced: [{ zoom: zg }] }); } catch(e){}
+      z.oninput = () => { tr.applyConstraints({ advanced: [{ zoom: +z.value }] }).catch(() => {}); localStorage.setItem(ZOOM_KEY, z.value); }; } else zl.style.display = 'none';
+    // Varias cámaras traseras: botón para cambiar (se recuerda la elegida)
+    const devs = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(d => d.kind === 'videoinput');
+    const sw = ov.querySelector('#camsw'); if (devs.length > 1) { sw.style.display = ''; sw.onclick = async () => {
+      const cur = tr.getSettings().deviceId, i = devs.findIndex(d => d.deviceId === cur), nx = devs[(i + 1) % devs.length];
+      localStorage.setItem(CAM_KEY, nx.deviceId); await abrir(nx.deviceId); }; }
+    return { tr, devs }; };
+  const abrir = async devId => {
+    parar(); st0.textContent = 'Abriendo la cámara…';
+    try { stream = await pedir(devId); } catch(e) { if (!done) errorCam(); return; }
+    if (done) return parar();
+    v.srcObject = stream; await v.play().catch(() => {});
+    const { tr, devs } = await ajustes();
+    // Android con varias cámaras: si abrió la gran angular (no enfoca de cerca), pasar a la principal
+    if (!devId && !localStorage.getItem(CAM_KEY)) { const lab = (tr.label || '').toLowerCase(), principal = devs.find(d => /camera2 0|camera 0/.test(d.label.toLowerCase()));
+      if (principal && /back|trasera|environment/.test(lab) && principal.deviceId !== tr.getSettings().deviceId && /wide|ultra|gran angular/.test(lab)) return abrir(principal.deviceId); }
+    st0.textContent = 'Apuntá al código, a unos 15–20 cm. Si no enfoca, alejalo un poco o usá el zoom.';
+    if (zxModo) iniciarZx(); else loop(); };
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  let D = null;
+  const loop = async () => {
+    if (done || !stream || zxModo) return;
+    if (busy || v.readyState < 2 || Date.now() < pausa || !D) { timer = setTimeout(loop, 40); return; }
+    busy = true;
+    try {
+      let src = v;
+      if (!D.nativo) { // recorte central: menos píxeles = lectura más rápida y precisa en iPhone/PC
+        const W = v.videoWidth, H = v.videoHeight, w = Math.round(W * .9), h = Math.round(Math.min(H * .7, w * .75));
+        cv.width = w; cv.height = h; cx.drawImage(v, (W - w) / 2, (H - h) / 2, w, h, 0, 0, w, h); src = cv; }
+      const rs = await D.det.detect(src); fallos = 0;
+      let code = null, pend = null;
+      for (const r of rs) { const ev = evaluarLectura(r); if (!ev) continue; if (ev.seguro || ev.code === prev) { code = ev.code; break; } pend ||= ev.code; }
+      prev = code ? null : pend;
+      if (code) { await hit(code); if (done) return; }
+    } catch(e) { if (++fallos > 25) { st0.textContent = 'El lector tuvo un problema, reintentando…'; fallos = 0; } }
+    busy = false; timer = setTimeout(loop, D.nativo ? 50 : 15); };
+  // Cámara y lector se preparan en paralelo (el permiso se pide en el mismo toque, como exige el iPhone)
+  abrir(localStorage.getItem(CAM_KEY));
+  getDetector().then(d => { D = d; }).catch(async () => {
+    try { await loadScript(ZXING_URL); if (done) return; zxModo = true; if (stream) iniciarZx(); }
+    catch(e) { st0.textContent = 'No se pudo cargar el lector de la cámara. Revisá la conexión a internet o usá la pistola.'; } });
+  return ctl;
+}
+// En celulares se precarga el lector para que la cámara lea apenas se abre
+if (TOUCH) setTimeout(() => getDetector().catch(() => {}), 2500);
 
 // ===================== LOGIN =====================
 async function start(){
@@ -211,8 +390,9 @@ async function boot(){
     $('#out').onclick = async () => { await sb.auth.signOut(); renderLogin(); }; return; }
   $('#root').innerHTML = `<div class="app"><nav id="nav"></nav><main id="main"></main></div>`;
   [cfg] = chk(await sb.from('configuracion').select('*')); cfg ||= {};
-  await Promise.all([loadCaja(), loadRefs(), loadNotif()]);
+  await Promise.all([loadCaja(), loadRefs(), loadNotif(), loadProdCache(true).catch(e => console.warn('catálogo', e))]);
   subscribe();
+  clearInterval(window._pcTimer); window._pcTimer = setInterval(() => loadProdCache().catch(() => {}), 30000);
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(()=>{});
   go(location.hash.slice(1) || 'vender');
 }
@@ -233,6 +413,11 @@ function subscribe(){
     notifCount++; renderNav(); toast(p.new.mensaje, 'warn');
     try { if (Notification.permission === 'granted') new Notification('Stock bajo', { body:p.new.mensaje }); } catch(e){}
   }).subscribe();
+  // Catálogo siempre al día en todos los dispositivos (precios, altas, bajas)
+  sb.channel('prod').on('postgres_changes', {event:'*', schema:'public', table:'productos'}, p => {
+    if (p.eventType === 'DELETE') pcPut({ id: p.old?.id, activo: false }); else pcPut(p.new);
+  }).subscribe();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && PC.ok) loadProdCache().catch(() => {}); });
 }
 
 const R = {};
@@ -244,7 +429,7 @@ R.vender = async () => {
     $('#ab [name=m]').focus(); return; }
   const cajaVieja = new Date(caja.abierta_en).toDateString() !== new Date().toDateString();
   $('#main').innerHTML = (cajaVieja ? `<div class="aviso"><b>La caja #${caja.id} está abierta desde el ${fdate(caja.abierta_en)}.</b> Si ya terminó ese día, cerrala en <a href="#caja" id="ircaja">Caja diaria</a> y abrí una nueva.</div>` : '') + `<div class="grid2"><div>
-    <div class="scanrow"><input id="scan" class="scan" placeholder="${TOUCH ? 'Código o nombre del producto' : 'Escaneá el código o escribí el nombre…  (3*código = 3 unidades)'}" autocomplete="off" enterkeyhint="search" ${TOUCH ? '' : 'autofocus'}><button type="button" class="cambtn" id="camv" title="Escanear con la cámara" aria-label="Escanear con la cámara">${CAM_ICON}</button></div>
+    <div class="scanrow"><input id="scan" class="scan" placeholder="${TOUCH ? 'Código o nombre del producto' : 'Escaneá el código o escribí el nombre…  (3*código = 3 unidades)'}" autocomplete="off" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" ${TOUCH ? '' : 'autofocus'}><button type="button" class="cambtn" id="camv" title="Escanear con la cámara" aria-label="Escanear con la cámara">${CAM_ICON}</button></div>
     <div id="results" class="results card" style="display:none;padding:0;margin-top:6px"></div>
     <div class="tbl" style="margin-top:12px"><table><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n pc">Precio</th><th class="n">Subtotal</th><th></th></tr></thead><tbody id="cart"></tbody></table></div>
    </div><div class="card" style="align-self:start">
@@ -255,22 +440,27 @@ R.vender = async () => {
     <div class="row" style="margin-top:8px"><button class="btn sec" id="vaciar" style="flex:1">Cancelar venta</button></div>
     <p class="mut" style="font-size:13px;margin-bottom:0">Caja #${caja.id} · abierta ${fdate(caja.abierta_en)}</p></div></div>`;
   const scan = $('#scan'); let tmr;
-  scan.onkeydown = async e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(tmr); await handleScan(scan.value.trim()); } };
+  // Se vacía el lector apenas llega el Enter: la siguiente lectura no se mezcla con la anterior
+  scan._submit = () => { clearTimeout(tmr); const v = scan.value, fr = KB.fueRafaga; scan.value = ''; $('#results').style.display = 'none'; if (v.trim()) enqueueScan(v, x => handleScan(x, fr)); };
+  scan.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); scan._submit(); } };
   scan.oninput = () => { clearTimeout(tmr); const v = scan.value.trim(); if (v.length >= 3 && !/^\d+$/.test(v.replace(/^\d+\*/,''))) tmr = setTimeout(() => searchName(v), 250); else $('#results').style.display='none'; };
   $('#desc').oninput = e => { descuento = numIn(e.target.value); drawCart(); };
   $('#cobrar').onclick = cobrar; $('#vaciar').onclick = () => { cart = []; descuento = 0; $('#desc').value=''; drawCart(); focusScan(); };
-  $('#camv').onclick = () => camScan(code => handleScan(code));
+  $('#camv').onclick = () => { const ctl = camScan(async code => { const r = await enqueueScan(code, x => handleScan(x, true)); if (r === 'modal') ctl.cerrar(); return r; }, { continuo: true }); };
+  loadProdCache().catch(() => {});
   $('#ircaja')?.addEventListener('click', e => { e.preventDefault(); go('caja'); });
   drawCart(); focusScan();
 };
-async function handleScan(v){
-  if (!v) return;
-  let q = 1, code = v; const m = v.match(/^(\d+(?:[.,]\d+)?)\*(.+)$/); if (m) { q = numIn(m[1]); code = m[2].trim(); }
-  const p = chk(await sb.from('productos').select('*').eq('codigo_barras', code).eq('activo', true).maybeSingle());
-  $('#scan').value = ''; $('#results').style.display = 'none';
-  if (p) return addCart(p, q);
-  if (/^\d{4,}$/.test(code)) { toast('Código ' + code + ' no registrado', 'warn'); return editProducto({codigo_barras: code}, np => addCart(np, q)); }
-  searchName(code, true);
+// Devuelve el nombre agregado, 'modal' si abrió una ventana (alta o reactivación) o false
+async function handleScan(v, esCodigo){
+  v = String(v || '').trim(); if (!v) return false;
+  let q = 1, code = v; const m = v.match(/^(\d+(?:[.,]\d+)?)\*(.+)$/); if (m) { q = numIn(m[1]) || 1; code = m[2].trim(); }
+  const raw = code; code = normCode(code); if ($('#results')) $('#results').style.display = 'none'; if (!code) return false;
+  let f; try { f = await findProduct(code); } catch(e) { beep(false); toast('No se pudo buscar el código ' + code + ' (revisá internet): ' + e.message, 'err'); return false; }
+  if (f?.p) { addCart(f.p, q); return f.p.nombre; }
+  if (f?.inactivo) { beep(false); reactivarProducto(f.inactivo, np => np?.id && view === 'vender' && addCart(np, q)); return 'modal'; }
+  if (esCodigo || /^\d{4,}$/.test(code)) { beep(false); toast('Código ' + code + ' no registrado: cargalo ahora', 'warn'); editProducto({codigo_barras: code}, np => np?.id && view === 'vender' && addCart(np, q)); return 'modal'; }
+  searchName(raw, true); return false;
 }
 async function searchName(t, pickFirst){
   const list = chk(await sb.from('productos').select('*').eq('activo',true).ilike('nombre', `%${t}%`).order('nombre').limit(12));
@@ -466,6 +656,7 @@ R.productos = async () => {
       b.querySelector('#go').onclick = async () => { const pct = numIn(b.querySelector('#pct').value), rd = +b.querySelector('#rd').value; if (!pct) return;
         b.querySelector('#go').disabled = true;
         for (const p of list) chk(await sb.from('productos').update({ precio_venta: Math.round(p.precio_venta*(1+pct/100)/rd)*rd }).eq('id', p.id));
+        loadProdCache().catch(() => {});
         closeModal(); toast(`Precios actualizados ${pct}% en ${list.length} productos`); load(); }; });
   $('#imp').onclick = importCSV;
   load(); if (!TOUCH) $('#pq').focus();
@@ -473,7 +664,7 @@ R.productos = async () => {
 function editProducto(p, after){
   const isNew = !p.id;
   modal(isNew ? 'Nuevo producto' : 'Editar producto', `<form id="pf" class="form">
-    <label>Código de barras<span class="scanrow"><input name="codigo_barras" value="${esc(p.codigo_barras||'')}" placeholder="Escanealo acá" style="flex:1"><button type="button" class="cambtn" id="camp" aria-label="Escanear con la cámara">${CAM_ICON}</button></span></label>
+    <label>Código de barras<span class="scanrow"><input name="codigo_barras" value="${esc(p.codigo_barras||'')}" placeholder="Escanealo acá" style="flex:1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" class="cambtn" id="camp" aria-label="Escanear con la cámara">${CAM_ICON}</button></span></label>
     <label>Nombre *<input name="nombre" value="${esc(p.nombre||'')}" required ${p.codigo_barras && isNew ? 'autofocus':''}></label>
     <label>Categoría<select name="categoria_id"><option value="">—</option>${cats.map(c=>`<option value="${c.id}" ${c.id===p.categoria_id?'selected':''}>${esc(c.nombre)}</option>`).join('')}<option value="__new">+ Nueva categoría…</option></select></label>
     <label>Proveedor<select name="proveedor_id"><option value="">—</option>${provs.map(c=>`<option value="${c.id}" ${c.id===p.proveedor_id?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select></label>
@@ -487,22 +678,33 @@ function editProducto(p, after){
     <div class="full row" style="justify-content:space-between;margin-top:6px">${!isNew?'<button type="button" class="btn bad sm" id="del">Dar de baja</button>':'<span></span>'}
      <div class="row"><button type="button" class="btn sec" id="cx">Cancelar</button><button class="btn">Guardar</button></div></div></form>`, b => {
     if (!(p.codigo_barras && isNew) && !TOUCH) b.querySelector('[name=codigo_barras]').focus();
-    b.querySelector('#camp').onclick = () => camScan(code => { b.querySelector('[name=codigo_barras]').value = code; b.querySelector('[name=nombre]').focus(); });
+    b.querySelector('#camp').onclick = () => camScan(code => { b.querySelector('[name=codigo_barras]').value = code; if (!TOUCH) b.querySelector('[name=nombre]').focus(); });
+    b.querySelector('[name=codigo_barras]').onchange = e => { e.target.value = normCode(e.target.value); };
     b.querySelector('[name=codigo_barras]').onkeydown = e => { if (e.key==='Enter') { e.preventDefault(); b.querySelector('[name=nombre]').focus(); } };
     b.querySelector('#margen').oninput = e => { const c = numIn(b.querySelector('[name=precio_costo]').value); if (c) b.querySelector('[name=precio_venta]').value = (Math.round(c*(1+numIn(e.target.value)/100)*100)/100); };
     b.querySelector('[name=categoria_id]').onchange = e => { if (e.target.value !== '__new') return;
       e.target.outerHTML = `<input name="categoria_nueva" placeholder="Nombre de la nueva categoría">`; b.querySelector('[name=categoria_nueva]').focus(); };
     b.querySelector('#cx').onclick = closeModal;
-    b.querySelector('#del')?.addEventListener('click', async () => { chk(await sb.from('productos').update({activo:false}).eq('id', p.id)); closeModal(); toast('Producto dado de baja'); after && after(); });
+    b.querySelector('#del')?.addEventListener('click', async () => { chk(await sb.from('productos').update({activo:false}).eq('id', p.id)); pcPut({...p, activo:false}); closeModal(); toast('Producto dado de baja'); after && after(); });
     b.querySelector('#pf').onsubmit = async e => { e.preventDefault(); const d = formData(e.target);
       if (d.categoria_nueva) { const c = chk(await sb.from('categorias').upsert({nombre:d.categoria_nueva.trim()}, {onConflict:'nombre'}).select().single()); d.categoria_id = c.id; await loadRefs(); }
-      const row = { codigo_barras: d.codigo_barras.trim() || null, nombre: d.nombre.trim(), categoria_id: d.categoria_id || null, proveedor_id: d.proveedor_id || null,
+      const cod = normCode(d.codigo_barras) || null;
+      // Código tipeado a mano con un dígito mal: la pistola nunca lo va a encontrar
+      const gtinOk = c => validGTIN(c) || (c.length === 8 && validGTIN(upcE2A(c) || ''));
+      if (cod && /^\d+$/.test(cod) && [8,12,13,14].includes(cod.length) && !gtinOk(cod) && e.target.dataset.forzar !== cod) { e.target.dataset.forzar = cod; beep(false);
+        return toast(`El código ${cod} no es válido (el último dígito no coincide): seguramente quedó mal tipeado y la pistola no lo va a encontrar. Escanealo con la pistola o la cámara. Si estás seguro, tocá Guardar de nuevo.`, 'err'); }
+      // El código no puede repetirse (tampoco con ceros adelante ni en un producto dado de baja)
+      if (cod) { let f = null; try { f = await findProduct(cod); } catch(err) {}
+        const otro = f?.p || f?.inactivo;
+        if (otro && otro.id !== p.id) { if (f.inactivo) { closeModal(); return reactivarProducto(otro, after); }
+          beep(false); return toast(`El código ${cod} ya es de "${otro.nombre}". Buscalo en Productos.`, 'err'); } }
+      const row = { codigo_barras: cod, nombre: d.nombre.trim(), categoria_id: d.categoria_id || null, proveedor_id: d.proveedor_id || null,
         precio_costo: numIn(d.precio_costo), precio_venta: numIn(d.precio_venta), alicuota_iva: +d.alicuota_iva, stock_minimo: numIn(d.stock_minimo), unidad: d.unidad };
       let saved;
       if (isNew) { row.stock = numIn(d.stock); saved = chk(await sb.from('productos').insert(row).select().single());
         if (row.stock) await sb.from('movimientos_stock').insert({producto_id:saved.id, tipo:'inicial', cantidad:row.stock, stock_resultante:row.stock, referencia:'Alta de producto'}); }
       else saved = chk(await sb.from('productos').update(row).eq('id', p.id).select().single());
-      closeModal(); toast('Producto guardado'); after && after(saved); };
+      pcPut(saved); closeModal(); toast('Producto guardado'); after && after(saved); };
   });
 }
 function ajusteStock(p, after){
@@ -527,7 +729,7 @@ function importCSV(){
     b.querySelector('#f').onchange = async e => { const txt = await e.target.files[0].text(); const lines = txt.split(/\r?\n/).filter(l => l.trim());
       const sep = lines[0].includes(';') ? ';' : ','; const hd = lines[0].split(sep).map(h => h.trim().toLowerCase());
       const rows = lines.slice(1).map(l => { const c = l.split(sep); const o = {}; hd.forEach((h,i) => o[h] = (c[i]||'').trim()); return o; }).filter(o => o.nombre);
-      const data = rows.map(o => ({ codigo_barras:o.codigo_barras||null, nombre:o.nombre, precio_venta:numIn(o.precio_venta), precio_costo:numIn(o.precio_costo),
+      const data = rows.map(o => ({ codigo_barras:normCode(o.codigo_barras)||null, nombre:o.nombre, precio_venta:numIn(o.precio_venta), precio_costo:numIn(o.precio_costo),
         stock:numIn(o.stock), stock_minimo:numIn(o.stock_minimo), alicuota_iva: o.alicuota_iva ? numIn(o.alicuota_iva) : 21 }));
       b.querySelector('#res').innerHTML = '<span class="mut">Importando…</span>';
       // Los productos que ya existen actualizan nombre, precios, mínimo e IVA, pero NO el stock (se cambia con ajustes o compras)
@@ -540,6 +742,7 @@ function importCSV(){
       for (let i = 0; i < nuevos.length; i += 200) creados.push(...chk(await sb.from('productos').insert(nuevos.slice(i,i+200)).select('id,stock')));
       const mov = creados.filter(p => Number(p.stock)).map(p => ({producto_id:p.id, tipo:'inicial', cantidad:p.stock, stock_resultante:p.stock, referencia:'Importación CSV'}));
       for (let i = 0; i < mov.length; i += 200) chk(await sb.from('movimientos_stock').insert(mov.slice(i,i+200)));
+      loadProdCache(true).catch(() => {});
       b.querySelector('#res').innerHTML = `<b class="ok">${creados.length} productos nuevos y ${upd.length} actualizados (a los existentes no se les tocó el stock).</b>`; };
   });
 }
@@ -635,7 +838,7 @@ function recibirCompra(c, est, after){
 }
 function nuevoPedido(P, directo = false, inicial = []){
   let items = inicial.slice();
-  modal((directo ? 'Ingresar mercadería de ' : 'Nuevo pedido a ') + P.nombre, `${directo ? '<p class="mut" style="margin-top:-6px">Escaneá cada producto que llegó: cada lectura suma 1. Al guardar se carga la factura y el stock se suma automáticamente.</p>' : ''}<div class="scanrow"><input id="bq" placeholder="Escaneá o buscá producto" ${TOUCH ? '' : 'autofocus'} style="flex:1" enterkeyhint="search"><button type="button" class="cambtn" id="camb" aria-label="Escanear con la cámara">${CAM_ICON}</button></div><div id="br" class="results"></div>
+  modal((directo ? 'Ingresar mercadería de ' : 'Nuevo pedido a ') + P.nombre, `${directo ? '<p class="mut" style="margin-top:-6px">Escaneá cada producto que llegó: cada lectura suma 1. Al guardar se carga la factura y el stock se suma automáticamente.</p>' : ''}<div class="scanrow"><input id="bq" placeholder="Escaneá o buscá producto" ${TOUCH ? '' : 'autofocus'} style="flex:1" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" class="cambtn" id="camb" aria-label="Escanear con la cámara">${CAM_ICON}</button></div><div id="br" class="results"></div>
     <table style="margin-top:10px"><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">Costo unit.</th><th></th></tr></thead><tbody id="it"></tbody></table>
     <div class="row" style="margin-top:12px"><button class="btn sec sm" id="sug">Agregar sus productos con stock bajo</button></div>
     <label style="margin-top:10px">Observaciones<input id="ob"></label>
@@ -649,17 +852,27 @@ function nuevoPedido(P, directo = false, inicial = []){
       else items.unshift({id:p.id, nombre:p.nombre, cantidad: directo ? 1 : Math.max(1, p.stock_minimo*2 - p.stock), costo:p.precio_costo});
       draw(); };
     const bq = b.querySelector('#bq'); let t;
-    b.querySelector('#camb').onclick = () => camScan(code => { bq.value = code; search(); });
+    const ofrecerCrear = v => { b.querySelector('#br').innerHTML = `<div data-new="1" class="ok">+ Código ${esc(v)} no registrado: crear producto</div>`;
+      b.querySelector('[data-new]').onclick = () => { const keep = items.slice(); editProducto({codigo_barras:v, proveedor_id:P.id}, np => {
+        if (np?.id) keep.unshift({id:np.id, nombre:np.nombre, cantidad:1, costo:Number(np.precio_costo)||0}); nuevoPedido(P, directo, keep); }); }; };
+    // Lectura por código (pistola o cámara): instantánea desde el catálogo en memoria
+    const porCodigo = async (raw, esCodigo) => { const c = normCode(raw); if (!c) return false;
+      let f; try { f = await findProduct(c); } catch(e) { beep(false); toast('No se pudo buscar el código (revisá internet): ' + e.message, 'err'); return false; }
+      if (f?.p) { add(f.p); b.querySelector('#br').innerHTML = ''; return f.p.nombre; }
+      if (f?.inactivo) { beep(false); const keep = items.slice(); reactivarProducto(f.inactivo, np => { if (np?.id) keep.unshift({id:np.id, nombre:np.nombre, cantidad:1, costo:Number(np.precio_costo)||0}); nuevoPedido(P, directo, keep); }); return 'modal'; }
+      if (esCodigo || /^\d{4,}$/.test(c)) { beep(false); ofrecerCrear(c); return 'nuevo'; }
+      return null; };
+    bq._submitCode = code => enqueueScan(code, x => porCodigo(x, true));
+    bq._submit = () => { clearTimeout(t); const v = bq.value.trim(), fr = KB.fueRafaga; if (!v) return; bq.value = '';
+      enqueueScan(v, async x => { const r = await porCodigo(x, fr); if (r === null) { bq.value = x; search(); } return r; }); };
+    b.querySelector('#camb').onclick = () => { const ctl = camScan(async code => { const r = await enqueueScan(code, x => porCodigo(x, true)); if (r === 'modal' || r === 'nuevo') ctl.cerrar(); return r; }, { continuo: !!directo }); };
     const search = async () => { const v = bq.value.trim(); if (!v) return b.querySelector('#br').innerHTML='';
       const L = chk(await sb.from('productos').select('*').eq('activo',true).or(`codigo_barras.eq.${v.replace(/[,()]/g,'')},nombre.ilike.%${v.replace(/[,()%]/g,'')}%`).limit(8));
       if (L.length === 1 && L[0].codigo_barras === v) { add(L[0]); bq.value=''; b.querySelector('#br').innerHTML=''; return; }
-      if (!L.length && /^\d{4,}$/.test(v)) { b.querySelector('#br').innerHTML = `<div data-new="1" class="ok">+ Código ${esc(v)} no registrado: crear producto</div>`;
-        b.querySelector('[data-new]').onclick = () => { const keep = items.slice(); editProducto({codigo_barras:v, proveedor_id:P.id}, np => {
-          if (np?.id) keep.unshift({id:np.id, nombre:np.nombre, cantidad:1, costo:Number(np.precio_costo)||0}); nuevoPedido(P, directo, keep); }); };
-        return; }
+      if (!L.length && /^\d{4,}$/.test(v)) return ofrecerCrear(normCode(v));
       b.querySelector('#br').innerHTML = L.map((p,i)=>`<div data-i="${i}">${esc(p.nombre)} <span class="mut">stock ${qf(p.stock)}</span></div>`).join('');
       b.querySelectorAll('#br [data-i]').forEach(d => d.onclick = () => { add(L[+d.dataset.i]); bq.value=''; b.querySelector('#br').innerHTML=''; if (!TOUCH) bq.focus(); }); };
-    bq.oninput = () => { clearTimeout(t); t = setTimeout(search, 250); }; bq.onkeydown = e => { if (e.key==='Enter') { e.preventDefault(); clearTimeout(t); search(); } };
+    bq.oninput = () => { clearTimeout(t); t = setTimeout(search, 250); }; bq.onkeydown = e => { if (e.key==='Enter') { e.preventDefault(); bq._submit(); } };
     b.querySelector('#sug').onclick = async () => { const L = chk(await sb.from('productos').select('*').eq('proveedor_id',P.id).eq('activo',true).gt('stock_minimo',0)); L.filter(p => Number(p.stock) <= Number(p.stock_minimo)).forEach(add); if (!items.length) toast('Ningún producto de este proveedor está bajo el mínimo'); };
     b.querySelector('#cx').onclick = closeModal; draw();
     b.querySelector('#ok').onclick = async () => { if (!items.length) return toast('Agregá al menos un producto','warn');
