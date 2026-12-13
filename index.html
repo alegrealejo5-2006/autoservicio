@@ -559,7 +559,8 @@ R.vender = async () => {
     <div class="mut" id="tinfo" style="margin:6px 0 14px"></div>
     <label>Descuento $<input id="desc" inputmode="decimal" value="${descuento||''}"></label>
     <div class="row" style="margin-top:14px"><button class="btn acc" id="cobrar" style="flex:1;font-size:18px;min-height:54px">Cobrar <span class="kb">(F2)</span></button></div>
-    <div class="row" style="margin-top:8px"><button class="btn sec" id="vaciar" style="flex:1">Cancelar venta</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn sec" id="pausa" style="flex:1">⏸ Poner en espera <span class="kb">(F3)</span></button><button class="btn sec" id="vaciar" style="flex:1">Cancelar venta</button></div>
+    <div id="espera"></div>
     <p class="mut" style="font-size:13px;margin-bottom:0">Caja #${caja.id} · abierta ${fdate(caja.abierta_en)}</p></div></div>`;
   const scan = $('#scan'); let tmr;
   // Se vacía el lector apenas llega el Enter: la siguiente lectura no se mezcla con la anterior
@@ -568,6 +569,7 @@ R.vender = async () => {
   scan.oninput = () => { clearTimeout(tmr); const v = scan.value.trim(); if (v.length >= 3 && !/^\d+$/.test(v.replace(/^\d+\*/,''))) tmr = setTimeout(() => searchName(v), 250); else $('#results').style.display='none'; };
   $('#desc').oninput = e => { descuento = numIn(e.target.value); drawCart(); };
   $('#cmbv').onclick = elegirCombo;
+  $('#pausa').onclick = pausarVenta; drawEspera();
   $('#cobrar').onclick = cobrar; $('#vaciar').onclick = () => { cart = []; descuento = 0; $('#desc').value=''; drawCart(); focusScan(); };
   $('#camv').onclick = () => { const ctl = camScan(async code => { const r = await enqueueScan(code, x => handleScan(x, true)); if (r === 'modal') ctl.cerrar(); return r; }, { continuo: true }); };
   loadProdCache().catch(() => {});
@@ -661,6 +663,43 @@ function elegirCombo(){
     b.querySelector('#cx').onclick = closeModal;
     b.querySelectorAll('[data-c]').forEach(d => d.onclick = () => { closeModal(); addCombo(vig[+d.dataset.c]); });
   }); }
+// ===================== VENTAS EN ESPERA =====================
+// Se pausa la venta actual (ej. la clienta fue a buscar algo) y se atiende a otra persona. Queda guardada en este equipo, aun sin internet.
+const KESP = 'autoservicio_ventas_en_espera';
+const enEspera = () => lsGet(KESP, []);
+function pausarVenta(){
+  if (!cart.length) return toast('No hay ninguna venta en curso para poner en espera', 'warn');
+  const lista = enEspera(), n = (lista.reduce((m, v) => Math.max(m, v.n || 0), 0) || 0) + 1;
+  modal('Poner venta en espera', `<p class="mut" style="margin-top:-6px">${cart.length} producto(s) · ${$$(cartTotal())}. Se guarda tal cual y podés atender a otra persona.</p>
+    <label>Nombre o seña para reconocerla (opcional)<input id="enom" placeholder="ej: Señora de campera roja" autofocus></label>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="cx">Cancelar</button><button class="btn" id="ok">⏸ Poner en espera</button></div>`, b => {
+    b.querySelector('#cx').onclick = closeModal;
+    const ok = () => { const nom = b.querySelector('#enom').value.trim();
+      lista.push({ n, nombre: nom || 'Venta ' + n, cart: cart.slice(), descuento, total: cartTotal(), hora: new Date().toISOString() }); lsSet(KESP, lista);
+      cart = []; descuento = 0; closeModal(); toast('Venta "' + (nom || 'Venta ' + n) + '" en espera. Ya podés cobrarle a otra persona.'); go('vender'); };
+    b.querySelector('#ok').onclick = ok; b.querySelector('#enom').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+  }); }
+function retomarVenta(n){
+  const lista = enEspera(), v = lista.find(x => x.n === n); if (!v) return;
+  const hacer = () => { lsSet(KESP, enEspera().filter(x => x.n !== n)); cart = v.cart; descuento = v.descuento || 0; closeModal(); toast('Retomaste "' + v.nombre + '"'); go('vender'); };
+  if (!cart.length) return hacer();
+  // Hay otra venta a medias: se ofrece dejarla en espera para no perderla
+  modal('Hay una venta en curso', `<p>La venta actual tiene ${cart.length} producto(s) por ${$$(cartTotal())}. ¿Qué hago con ella antes de retomar "${esc(v.nombre)}"?</p>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="cx">Volver</button><button class="btn bad" id="desc">Descartarla</button><button class="btn" id="esp">Dejarla en espera</button></div>`, b => {
+    b.querySelector('#cx').onclick = closeModal;
+    b.querySelector('#desc').onclick = hacer;
+    b.querySelector('#esp').onclick = () => { const l = enEspera(), m = l.reduce((x, y) => Math.max(x, y.n || 0), 0) + 1;
+      l.push({ n: m, nombre: 'Venta ' + m, cart: cart.slice(), descuento, total: cartTotal(), hora: new Date().toISOString() }); lsSet(KESP, l); hacer(); };
+  }); }
+function drawEspera(){
+  const box = $('#espera'); if (!box) return; const l = enEspera();
+  box.innerHTML = l.length ? `<div class="mut" style="font-size:13px;margin:10px 0 4px">En espera</div>` + l.map(v => `<div class="row" style="gap:6px;margin-bottom:6px;align-items:center">
+      <button class="btn sec" data-ret="${v.n}" style="flex:1;justify-content:space-between;text-align:left">▶ <b>${esc(v.nombre)}</b> <span class="mut">${new Date(v.hora).toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'})} · ${$$(v.total)}</span></button>
+      <button class="btn sec sm" data-bor="${v.n}" title="Descartar">✕</button></div>`).join('') : '';
+  box.querySelectorAll('[data-ret]').forEach(b => b.onclick = () => retomarVenta(+b.dataset.ret));
+  box.querySelectorAll('[data-bor]').forEach(b => b.onclick = () => { const v = enEspera().find(x => x.n === +b.dataset.bor);
+    if (!confirm('¿Descartar "' + (v?.nombre || '') + '"? Los productos no se cobran.')) return; lsSet(KESP, enEspera().filter(x => x.n !== +b.dataset.bor)); drawEspera(); }); }
+
 const cartTotal = () => Math.max(0, Math.round((cart.reduce((s,i) => s + i.precio*i.cantidad, 0) - descuento) * 100) / 100);
 function drawCart(){
   const tb = $('#cart'); if (!tb) return;
@@ -1587,7 +1626,7 @@ R.config = async () => {
     <h2>Usuarios autorizados</h2><div class="card" id="uscard"><div class="mut">Cargando…</div></div>
     <h2>Integraciones</h2><div class="card"><p><b>Factura electrónica ARCA:</b> <span class="pill pendiente">pendiente de conectar</span> — requiere el certificado digital del CUIT y el punto de venta "Web Services" dado de alta en ARCA. Las ventas ya guardan todos los datos para facturarlas.</p>
 
-    <p class="mut" style="margin-bottom:0">Atajos: F1 ir a Vender · F2 Cobrar · Esc cancelar / cerrar · "3*código" suma 3 unidades.</p></div>`;
+    <p class="mut" style="margin-bottom:0">Atajos: F1 ir a Vender · F2 Cobrar · F3 poner la venta en espera · Esc cancelar / cerrar · "3*código" suma 3 unidades.</p></div>`;
   const mpDraw = async () => {
     const st = (await sb.rpc('mp_estado')).data || {};
     $('#mpcard').innerHTML = `<p>Estado: ${st.token ? '<span class="pill pagada">token cargado</span>' : '<span class="pill pendiente">falta el Access Token</span>'} ${st.caja ? '<span class="pill pagada">caja QR conectada</span>' : '<span class="pill pendiente">caja QR sin conectar</span>'}</p>
@@ -1676,6 +1715,7 @@ R.config = async () => {
 document.addEventListener('keydown', e => {
   if (e.key === 'F1') { e.preventDefault(); if ($('#modal').classList.contains('on')) closeModal(); go('vender'); }
   else if (e.key === 'F2' && view === 'vender' && !$('#modal').classList.contains('on')) { e.preventDefault(); cobrar(); }
+  else if (e.key === 'F3' && view === 'vender' && !$('#modal').classList.contains('on')) { e.preventDefault(); pausarVenta(); }
   else if (e.key === 'Escape') { if ($('#modal').classList.contains('on')) closeModal(); else if (view === 'vender') { const s = $('#scan'); if (s) { s.value = ''; $('#results').style.display = 'none'; focusScan(); } } }
 });
 // Mantener el foco en el lector cuando se está vendiendo
