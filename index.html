@@ -131,12 +131,15 @@ function codeVariants(raw){ const c = normCode(raw), v = new Set(); if (!c) retu
   return [...v].filter(Boolean); }
 
 // Catálogo en memoria: cada lectura se resuelve al instante, sin esperar a internet
-const PC = { byKey: new Map(), byId: new Map(), at: null, loading: null, ok: false };
+const PC = { byKey: new Map(), byId: new Map(), byPlu: new Map(), at: null, loading: null, ok: false };
+const normPlu = v => { const t = String(v ?? '').trim(); return /^\d+$/.test(t) ? String(+t) : t.toUpperCase(); };
 function pcPut(p){
   if (!p || p.id == null) return; const old = PC.byId.get(p.id);
   if (old?._keys) old._keys.forEach(k => { if (PC.byKey.get(k)?.id === p.id) PC.byKey.delete(k); });
+  if (old?.plu != null && PC.byPlu.get(normPlu(old.plu))?.id === p.id) PC.byPlu.delete(normPlu(old.plu));
   PC.byId.delete(p.id); if (p.activo === false) return;
-  p._keys = codeKeys(p.codigo_barras); PC.byId.set(p.id, p); p._keys.forEach(k => PC.byKey.set(k, p)); }
+  p._keys = codeKeys(p.codigo_barras); PC.byId.set(p.id, p); p._keys.forEach(k => PC.byKey.set(k, p));
+  if (p.plu != null && String(p.plu).trim() !== '') PC.byPlu.set(normPlu(p.plu), p); }
 function loadProdCache(full){
   if (PC.loading) return PC.loading;
   PC.loading = (async () => {
@@ -163,6 +166,47 @@ function reactivarProducto(p, after){
     b.querySelector('#cx').onclick = closeModal;
     b.querySelector('#ok').onclick = async () => { const np = chk(await sb.from('productos').update({ activo: true }).eq('id', p.id).select().single()); pcPut(np);
       toast('Producto reactivado'); editProducto(np, after); }; }); }
+
+// ===================== BALANZA =====================
+// La etiqueta de la balanza es un EAN-13 que empieza con 2: trae el código del producto (PLU) y el importe o el peso.
+// Formato de la balanza del local: 2 00001 00325 1 → PLU 1, peso 0,325 kg (el precio sale del producto). Se ajusta en Configuración.
+const BAL_DEF = { prefijo:'2', plu_inicio:3, plu_largo:5, valor_inicio:8, valor_largo:5, valor_tipo:'peso', valor_decimales:3 };
+const balFmt = () => ({ ...BAL_DEF, ...(cfg?.balanza || {}) });
+function leerBalanza(code, f = balFmt()){
+  const c = String(code || '');
+  if (!/^\d{13}$/.test(c) || !c.startsWith(String(f.prefijo || '2')) || !validGTIN(c)) return null;
+  const plu = c.substr(f.plu_inicio - 1, f.plu_largo), raw = c.substr(f.valor_inicio - 1, f.valor_largo);
+  if (!plu || !raw) return null;
+  const valor = Number(raw) / Math.pow(10, Number(f.valor_decimales) || 0);
+  return { plu: normPlu(plu), tipo: f.valor_tipo, valor }; }
+// Línea del carrito para un producto pesable: cantidad en kg; con importe, el precio se ajusta para que dé exacto lo de la etiqueta
+function itemPesado(p, { kg, importe }){
+  const pk = Number(p.precio_venta) || 0;
+  if (importe != null) { const cant = pk > 0 ? Math.max(0.001, Math.round(importe / pk * 1000) / 1000) : 1; return { cant, precio: Math.round(importe / cant * 100) / 100 }; }
+  return { cant: Math.round(kg * 1000) / 1000, precio: pk }; }
+function addPesado(p, datos){
+  const { cant, precio } = itemPesado(p, datos);
+  if (!(cant > 0)) return toast('Peso inválido', 'err');
+  cart.unshift({ id:p.id, nombre:p.nombre, precio, cantidad:cant, stock:Number(p.stock), pesado:true });
+  if (!(Number(p.precio_venta) > 0)) toast(p.nombre + ' no tiene precio por kg cargado', 'warn');
+  drawCart(); focusScan(); return p.nombre; }
+// Carga a mano (balanza rota o producto sin etiqueta): peso o importe
+function pedirPeso(p){
+  return new Promise(res => {
+    modal(p.nombre, `<p class="mut" style="margin-top:-6px">Precio: <b>${$$(p.precio_venta)}</b> por kg. Escribí el peso <b>o</b> el importe.</p><div class="form">
+      <label>Peso en gramos<input id="pg" inputmode="decimal" placeholder="ej: 350" autofocus></label><label>o importe $<input id="pi" inputmode="decimal" placeholder="ej: 4500"></label></div>
+      <div class="mut" id="pr" style="margin-top:8px;min-height:1.2em"></div>
+      <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="cx">Cancelar</button><button class="btn" id="ok">Agregar</button></div>`, b => {
+      const pg = b.querySelector('#pg'), pi = b.querySelector('#pi'), pr = b.querySelector('#pr');
+      const calc = () => { const g = numIn(pg.value), im = numIn(pi.value);
+        if (g > 0) return { kg: g / 1000 }; if (im > 0) return { importe: im }; return null; };
+      const show = () => { const d = calc(); if (!d) return pr.textContent = ''; const { cant, precio } = itemPesado(p, d);
+        pr.innerHTML = `${qf(cant)} kg × ${$$(precio)} = <b>${$$(Math.round(cant * precio * 100) / 100)}</b>`; };
+      pg.oninput = () => { if (pg.value) pi.value = ''; show(); }; pi.oninput = () => { if (pi.value) pg.value = ''; show(); };
+      b.querySelector('#cx').onclick = () => { closeModal(); res(false); };
+      const ok = () => { const d = calc(); if (!d) return toast('Escribí el peso en gramos o el importe', 'warn'); closeModal(); res(addPesado(p, d)); };
+      b.querySelector('#ok').onclick = ok; b.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+    }); }); }
 
 // Sonidos de confirmación / error
 let AC = null;
@@ -343,7 +387,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 const colaVentas = () => lsGet(KQ, []);
 const esErrorRed = e => { const m = String(e?.message || e || ''); return !navigator.onLine || /Failed to fetch|NetworkError|Load failed|network|ERR_INTERNET|ERR_NAME|fetch failed|timeout|AbortError/i.test(m); };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c === 'x' ? r : (r&3|8)).toString(16); }));
-const PCAMPOS = ['id','nombre','codigo_barras','precio_venta','precio_costo','stock','stock_minimo','alicuota_iva','unidad','activo','categoria_id','proveedor_id'];
+const PCAMPOS = ['id','nombre','codigo_barras','plu','pesable','precio_venta','precio_costo','stock','stock_minimo','alicuota_iva','unidad','activo','categoria_id','proveedor_id'];
 let _snapT = null;
 function guardarSnap(){ clearTimeout(_snapT); _snapT = setTimeout(() => {
   const prods = [...PC.byId.values()].map(p => Object.fromEntries(PCAMPOS.map(k => [k, p[k]])));
@@ -532,8 +576,18 @@ async function handleScan(v, esCodigo){
   v = String(v || '').trim(); if (!v) return false;
   let q = 1, code = v; const m = v.match(/^(\d+(?:[.,]\d+)?)\*(.+)$/); if (m) { q = numIn(m[1]) || 1; code = m[2].trim(); }
   const raw = code; code = normCode(code); if ($('#results')) $('#results').style.display = 'none'; if (!code) return false;
+  // 1) Etiqueta de la balanza
+  const bal = leerBalanza(code);
+  if (bal) { let p = PC.byPlu.get(bal.plu);
+    if (!p && OFF.online) { const r = await sb.from('productos').select('*').eq('activo', true).eq('plu', bal.plu).maybeSingle(); if (!r.error && r.data) { pcPut(r.data); p = r.data; } }
+    if (!p) { beep(false); toast(`Etiqueta de balanza con código ${bal.plu}: no hay ningún producto con ese código de balanza. Cargalo en el producto (campo "Código de balanza").`, 'err'); return false; }
+    return addPesado(p, bal.tipo === 'peso' ? { kg: bal.valor } : { importe: bal.valor }); }
+  // 2) Código de balanza tipeado a mano (balanza rota): pide peso o importe
+  const porPlu = !m && code.length <= 6 ? PC.byPlu.get(normPlu(code)) : null;
+  if (porPlu) return (await pedirPeso(porPlu)) ? porPlu.nombre : 'modal';
   let f; if (!OFF.online) f = (p => p ? { p } : null)(findLocal(code));
   else try { f = await findProduct(code); } catch(e) { if (esErrorRed(e)) { setOnline(false); f = (p => p ? { p } : null)(findLocal(code)); } else { beep(false); toast('No se pudo buscar el código ' + code + ': ' + e.message, 'err'); return false; } }
+  if (f?.p && f.p.pesable) return (await pedirPeso(f.p)) ? f.p.nombre : 'modal';
   if (f?.p) { addCart(f.p, q); return f.p.nombre; }
   if (!OFF.online) { beep(false); toast('Código ' + code + ' no está en el catálogo guardado. Sin internet no se pueden dar de alta productos: buscalo por nombre o cobralo cuando vuelva la conexión.', 'warn'); return false; }
   if (f?.inactivo) { beep(false); reactivarProducto(f.inactivo, np => np?.id && view === 'vender' && addCart(np, q)); return 'modal'; }
@@ -546,13 +600,14 @@ async function searchName(t, pickFirst){
     if (r.error) { if (!esErrorRed(r.error)) throw r.error; setOnline(false); list = local(); } else list = r.data; }
   const box = $('#results'); if (!box) return;
   if (!list.length) { box.innerHTML = '<div class="mut">Sin resultados</div>'; box.style.display='block'; return; }
-  if (pickFirst && list.length === 1) { $('#scan').value=''; box.style.display='none'; return addCart(list[0], 1); }
-  box.innerHTML = list.map((p,i) => `<div data-i="${i}"><b>${esc(p.nombre)}</b> <span class="mut">${esc(p.codigo_barras||'')} · stock ${qf(p.stock)}</span><span style="float:right">${$$(p.precio_venta)}</span></div>`).join('');
+  const elegir = p => p.pesable ? pedirPeso(p) : addCart(p, 1);
+  if (pickFirst && list.length === 1) { $('#scan').value=''; box.style.display='none'; return elegir(list[0]); }
+  box.innerHTML = list.map((p,i) => `<div data-i="${i}"><b>${esc(p.nombre)}</b> <span class="mut">${esc(p.codigo_barras||'')}${p.plu ? ' · balanza ' + esc(p.plu) : ''} · stock ${qf(p.stock)}</span><span style="float:right">${$$(p.precio_venta)}${p.pesable ? '/kg' : ''}</span></div>`).join('');
   box.style.display = 'block';
-  box.querySelectorAll('[data-i]').forEach(d => d.onclick = () => { addCart(list[+d.dataset.i], 1); $('#scan').value=''; box.style.display='none'; focusScan(); });
+  box.querySelectorAll('[data-i]').forEach(d => d.onclick = () => { $('#scan').value=''; box.style.display='none'; elegir(list[+d.dataset.i]); focusScan(); });
 }
 function addCart(p, q=1){
-  const it = cart.find(x => x.id === p.id);
+  const it = cart.find(x => x.id === p.id && !x.pesado);
   if (it) it.cantidad += q; else cart.unshift({ id:p.id, nombre:p.nombre, precio:Number(p.precio_venta), cantidad:q, stock:Number(p.stock) });
   if (Number(p.precio_venta) <= 0) toast(p.nombre + ' no tiene precio de venta cargado', 'warn');
   drawCart(); focusScan();
@@ -561,7 +616,7 @@ const cartTotal = () => Math.max(0, Math.round((cart.reduce((s,i) => s + i.preci
 function drawCart(){
   const tb = $('#cart'); if (!tb) return;
   tb.innerHTML = cart.length ? cart.map((i,k) => `<tr><td>${esc(i.nombre)}<div class="mob mut" style="font-size:12px">${$$(i.precio)} c/u</div>${i.cantidad > i.stock ? ' <span class="pill pendiente">sin stock suficiente</span>':''}</td>
-    <td class="n" style="white-space:nowrap"><button type="button" class="qbtn" data-dec="${k}" aria-label="Restar uno">−</button> <input class="qty" data-k="${k}" value="${qIn(i.cantidad)}" inputmode="decimal" style="width:62px"> <button type="button" class="qbtn" data-inc="${k}" aria-label="Sumar uno">+</button></td><td class="n pc">${$$(i.precio)}</td><td class="n"><b>${$$(i.precio*i.cantidad)}</b></td>
+    <td class="n" style="white-space:nowrap">${i.pesado ? `<span title="Pesado">${qf(i.cantidad)} kg</span>` : `<button type="button" class="qbtn" data-dec="${k}" aria-label="Restar uno">−</button> <input class="qty" data-k="${k}" value="${qIn(i.cantidad)}" inputmode="decimal" style="width:62px"> <button type="button" class="qbtn" data-inc="${k}" aria-label="Sumar uno">+</button>`}</td><td class="n pc">${$$(i.precio)}</td><td class="n"><b>${$$(i.precio*i.cantidad)}</b></td>
     <td><button class="btn sec sm" data-del="${k}" aria-label="Quitar">✕</button></td></tr>`).join('') : `<tr><td colspan="5" class="empty">Escaneá un producto para empezar</td></tr>`;
   tb.querySelectorAll('.qty').forEach(i => i.onchange = () => { const v = numIn(i.value); if (v > 0) cart[+i.dataset.k].cantidad = v; else cart.splice(+i.dataset.k,1); drawCart(); });
   tb.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { cart.splice(+b.dataset.del,1); drawCart(); });
@@ -569,7 +624,7 @@ function drawCart(){
   tb.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const it = cart[+b.dataset.dec]; if (it.cantidad > 1) it.cantidad -= 1; else cart.splice(+b.dataset.dec,1); drawCart(); });
   try { localStorage.setItem(KCART, JSON.stringify({ cart, descuento })); } catch(e){}
   $('#tot').textContent = $$(cartTotal());
-  $('#tinfo').textContent = cart.length ? `${cart.reduce((s,i)=>s+i.cantidad,0).toLocaleString('es-AR')} artículos` + (descuento ? ` · descuento ${$$(descuento)}`:'') : '';
+  $('#tinfo').textContent = cart.length ? `${cart.reduce((s,i)=>s+(i.pesado?1:i.cantidad),0).toLocaleString('es-AR')} artículos` + (descuento ? ` · descuento ${$$(descuento)}`:'') : '';
 }
 function cobrar(){
   if (!cart.length) return toast('No hay productos en la venta', 'warn');
@@ -765,6 +820,8 @@ function editProducto(p, after){
     ${isNew ? `<label>Stock inicial<input name="stock" inputmode="decimal" value="0"></label>` : `<label>Stock actual<input value="${qf(p.stock)}" disabled></label>`}
     <label>Stock mínimo (alerta)<input name="stock_minimo" inputmode="decimal" value="${p.stock_minimo??0}"></label>
     <label>Unidad<select name="unidad">${['unidad','kg','litro','pack','caja'].map(u=>`<option ${p.unidad===u?'selected':''}>${u}</option>`).join('')}</select></label>
+    <label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="pesable" ${p.pesable ? 'checked' : ''} style="min-height:auto;width:18px;height:18px"> Se vende por peso en la balanza (el precio de venta es <b>por kg</b> y el stock en kg)</label>
+    <label>Código de balanza (PLU)<input name="plu" value="${esc(p.plu ?? '')}" inputmode="numeric" placeholder="ej: 1001 — el mismo que tiene cargado la balanza"></label>
     <div class="full row" style="justify-content:space-between;margin-top:6px">${!isNew?'<button type="button" class="btn bad sm" id="del">Dar de baja</button>':'<span></span>'}
      <div class="row"><button type="button" class="btn sec" id="cx">Cancelar</button><button class="btn">Guardar</button></div></div></form>`, b => {
     if (!(p.codigo_barras && isNew) && !TOUCH) b.querySelector('[name=codigo_barras]').focus();
@@ -789,7 +846,10 @@ function editProducto(p, after){
         if (otro && otro.id !== p.id) { if (f.inactivo) { closeModal(); return reactivarProducto(otro, after); }
           beep(false); return toast(`El código ${cod} ya es de "${otro.nombre}". Buscalo en Productos.`, 'err'); } }
       const row = { codigo_barras: cod, nombre: d.nombre.trim(), categoria_id: d.categoria_id || null, proveedor_id: d.proveedor_id || null,
-        precio_costo: numIn(d.precio_costo), precio_venta: numIn(d.precio_venta), alicuota_iva: +d.alicuota_iva, stock_minimo: numIn(d.stock_minimo), unidad: d.unidad };
+        precio_costo: numIn(d.precio_costo), precio_venta: numIn(d.precio_venta), alicuota_iva: +d.alicuota_iva, stock_minimo: numIn(d.stock_minimo), unidad: d.pesable ? 'kg' : d.unidad,
+        pesable: !!d.pesable, plu: String(d.plu || '').trim() ? normPlu(d.plu) : null };
+      if (row.plu) { const otroP = [...PC.byId.values()].find(x => x.id !== p.id && x.plu != null && normPlu(x.plu) === row.plu);
+        if (otroP) { beep(false); return toast(`El código de balanza ${row.plu} ya lo usa "${otroP.nombre}".`, 'err'); } }
       let saved;
       if (isNew) { row.stock = numIn(d.stock); saved = chk(await sb.from('productos').insert(row).select().single());
         if (row.stock) await sb.from('movimientos_stock').insert({producto_id:saved.id, tipo:'inicial', cantidad:row.stock, stock_resultante:row.stock, referencia:'Alta de producto'}); }
@@ -1396,6 +1456,7 @@ R.config = async () => {
     <p class="full mut" style="margin:0;font-size:13px">Latitud y longitud: en Google Maps hacé clic derecho sobre el local y copiá los dos números.</p>
     <div class="full row" style="justify-content:flex-end"><button class="btn">Guardar</button></div></form></div>
     <h2>Mercado Pago — cobro con QR automático</h2><div class="card" id="mpcard"><div class="mut">Consultando estado…</div></div>
+    <h2>Balanza — etiquetas con código de barras</h2><div class="card" id="balcard"></div>
     <h2>Email para pedidos a proveedores</h2><div class="card" id="gmcard"><div class="mut">Consultando estado…</div></div>
     <h2>Usuarios autorizados</h2><div class="card" id="uscard"><div class="mut">Cargando…</div></div>
     <h2>Integraciones</h2><div class="card"><p><b>Factura electrónica ARCA:</b> <span class="pill pendiente">pendiente de conectar</span> — requiere el certificado digital del CUIT y el punto de venta "Web Services" dado de alta en ARCA. Las ventas ya guardan todos los datos para facturarlas.</p>
@@ -1442,6 +1503,27 @@ R.config = async () => {
     $('#gmt').onclick = async () => { $('#gmr').textContent = 'Enviando prueba…'; try { const d = await pedidoCall({accion:'probar'}); $('#gmr').innerHTML = `<b class="ok">Listo: revisá la bandeja de ${esc(d.para)}.</b>`; } catch(e){ $('#gmr').innerHTML = `<b class="err">${esc(e.message)}</b>`; } };
   };
   gmDraw();
+  const balDraw = () => { const f = balFmt();
+    $('#balcard').innerHTML = `<p class="mut" style="margin-top:0">La balanza imprime un código de 13 números que empieza con <b>${esc(f.prefijo)}</b>. Adentro viene el <b>código de balanza (PLU)</b> del producto y el <b>importe</b> o el <b>peso</b>. Cargá el PLU en cada producto pesable (Productos → Editar → Código de balanza). Si se rompe la balanza, en Vender escribí el PLU (ej. 1001) y el sistema te pide el peso o el importe.</p>
+      <div class="form"><label>Empieza con<input id="bpre" value="${esc(f.prefijo)}"></label>
+        <label>PLU: desde la posición<input id="bpi" type="number" min="1" max="12" value="${f.plu_inicio}"></label><label>PLU: cantidad de dígitos<input id="bpl" type="number" min="1" max="7" value="${f.plu_largo}"></label>
+        <label>Valor: desde la posición<input id="bvi" type="number" min="1" max="12" value="${f.valor_inicio}"></label><label>Valor: cantidad de dígitos<input id="bvl" type="number" min="1" max="7" value="${f.valor_largo}"></label>
+        <label>El valor es<select id="bvt"><option value="importe" ${f.valor_tipo==='importe'?'selected':''}>Importe en $</option><option value="peso" ${f.valor_tipo==='peso'?'selected':''}>Peso en kg</option></select></label>
+        <label>Decimales del valor<input id="bvd" type="number" min="0" max="3" value="${f.valor_decimales}"></label></div>
+      <p class="mut" style="font-size:13px">Peso: normalmente 3 decimales (01250 = 1,250 kg). Importe: 0 decimales si la etiqueta trae pesos enteros, 2 si trae centavos.</p>
+      <div class="row"><input id="btest" placeholder="Escaneá acá una etiqueta de la balanza para probar" style="flex:1;min-width:240px" autocomplete="off"><button class="btn" id="bsave">Guardar formato</button></div>
+      <div id="bres" style="margin-top:8px"></div>`;
+    const leer = () => ({ prefijo: $('#bpre').value.trim() || '2', plu_inicio: +$('#bpi').value || 3, plu_largo: +$('#bpl').value || 5, valor_inicio: +$('#bvi').value || 8, valor_largo: +$('#bvl').value || 5, valor_tipo: $('#bvt').value, valor_decimales: +$('#bvd').value || 0 });
+    const probar = () => { const c = normCode($('#btest').value); if (!c) return $('#bres').innerHTML = '';
+      const r = leerBalanza(c, leer()); if (!r) return $('#bres').innerHTML = `<b class="err">${esc(c)}: no es una etiqueta de balanza con este formato (tiene que tener 13 números, empezar con ${esc(leer().prefijo)} y ser un código válido).</b>`;
+      const p = PC.byPlu.get(r.plu), d = r.tipo === 'peso' ? { kg: r.valor } : { importe: r.valor }, it = p ? itemPesado(p, d) : null;
+      $('#bres').innerHTML = `Código de balanza (PLU): <b>${esc(r.plu)}</b> · ${r.tipo === 'peso' ? 'peso <b>' + qf(r.valor) + ' kg</b>' : 'importe <b>' + $$(r.valor) + '</b>'}<br>` +
+        (p ? `<b class="ok">→ ${esc(p.nombre)}: ${qf(it.cant)} kg × ${$$(it.precio)} = ${$$(Math.round(it.cant * it.precio * 100) / 100)}</b>` : `<b class="err">Ningún producto tiene el código de balanza ${esc(r.plu)}.</b>`); };
+    $('#btest').oninput = probar; $('#btest').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); probar(); } };
+    ['#bpre','#bpi','#bpl','#bvi','#bvl','#bvt','#bvd'].forEach(id => $(id).onchange = probar);
+    $('#bsave').onclick = async () => { const f2 = leer(); [cfg] = chk(await sb.from('configuracion').update({ balanza: f2 }).eq('id', 1).select()); guardarSnap(); toast('Formato de balanza guardado'); balDraw(); };
+  };
+  balDraw();
   const usDraw = async () => {
     const r = await sb.from('usuarios_sistema').select('*').order('rol').order('email');
     if (r.error) { $('#uscard').innerHTML = '<span class="mut">La gestión de usuarios se activa cuando se aplica la actualización de seguridad de la base.</span>'; return; }
