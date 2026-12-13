@@ -103,6 +103,7 @@ const TOUCH = matchMedia('(pointer:coarse)').matches;
 const focusScan = () => { if (!TOUCH) $('#scan')?.focus(); };
 const KCART = 'autoservicio_venta_en_curso';
 const guardado = (() => { try { return JSON.parse(localStorage.getItem(KCART) || 'null') || {}; } catch(e){ return {}; } })();
+let combos = [];
 let view = 'vender', caja = null, cart = Array.isArray(guardado.cart) ? guardado.cart : [], descuento = Number(guardado.descuento) || 0, cats = [], provs = [], notifCount = 0, cfg = {}, rol = null;
 const CAM_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>';
 function loadScript(src){ return new Promise((ok, ko) => { const prev = [...document.scripts].find(s => s.src === src); if (prev && prev.dataset.ok) return ok(); if (prev) prev.remove();
@@ -391,9 +392,9 @@ const PCAMPOS = ['id','nombre','codigo_barras','plu','pesable','precio_venta','p
 let _snapT = null;
 function guardarSnap(){ clearTimeout(_snapT); _snapT = setTimeout(() => {
   const prods = [...PC.byId.values()].map(p => Object.fromEntries(PCAMPOS.map(k => [k, p[k]])));
-  lsSet(KSNAP, { at: new Date().toISOString(), cfg, caja, rol, cats, provs, prods }); }, 400); }
+  lsSet(KSNAP, { at: new Date().toISOString(), cfg, caja, rol, cats, provs, prods, combos }); }, 400); }
 function cargarSnap(){ const sn = lsGet(KSNAP, null); if (!sn) return false;
-  cfg = sn.cfg || {}; caja = sn.caja || null; rol = rol || sn.rol || null; cats = sn.cats || []; provs = sn.provs || [];
+  cfg = sn.cfg || {}; caja = sn.caja || null; rol = rol || sn.rol || null; cats = sn.cats || []; provs = sn.provs || []; combos = sn.combos || [];
   if (!PC.ok && Array.isArray(sn.prods)) { sn.prods.forEach(pcPut); PC.ok = true; }
   return true; }
 function setOnline(v){ if (OFF.online === v) return; OFF.online = v; renderOffBar();
@@ -485,7 +486,7 @@ function nuevaPassword(recupero){
 sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') setTimeout(() => nuevaPassword(true), 300); });
 
 // ===================== ESTRUCTURA =====================
-const VIEWS = [['vender','Vender <span class="kb">(F1)</span>'],['productos','Productos'],['stock','Stock bajo'],['proveedores','Proveedores'],['clientes','Clientes'],['caja','Caja diaria'],['ventas','Ventas'],['historial','Historial'],['reportes','Reportes e IVA'],['config','Configuración']];
+const VIEWS = [['vender','Vender <span class="kb">(F1)</span>'],['productos','Productos'],['combos','Combos y promos'],['stock','Stock bajo'],['proveedores','Proveedores'],['clientes','Clientes'],['caja','Caja diaria'],['ventas','Ventas'],['historial','Historial'],['reportes','Reportes e IVA'],['config','Configuración']];
 async function boot(){
   // Sin internet: se arranca con lo guardado en el equipo (catálogo, caja, configuración)
   const sn = lsGet(KSNAP, null);
@@ -507,7 +508,7 @@ async function boot(){
     $('#out').onclick = async () => { await sb.auth.signOut(); renderLogin(); }; return; }
   $('#root').innerHTML = `<div class="app"><nav id="nav"></nav><main id="main"></main></div>`;
   [cfg] = chk(await sb.from('configuracion').select('*')); cfg ||= {};
-  await Promise.all([loadCaja(), loadRefs(), loadNotif(), loadProdCache(true).catch(e => console.warn('catálogo', e))]);
+  await Promise.all([loadCaja(), loadRefs(), loadNotif(), loadProdCache(true).catch(e => console.warn('catálogo', e)), loadCombos().catch(e => console.warn('combos', e))]);
   subscribe();
   clearInterval(window._pcTimer); window._pcTimer = setInterval(() => loadProdCache().catch(() => {}), 30000);
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(()=>{});
@@ -526,6 +527,7 @@ async function go(v){ view = VIEWS.some(x => x[0]===v) && (v !== 'config' || rol
   if (!OFF.online && view !== 'vender') { $('#main').innerHTML = `<h1>${VIEWS.find(x=>x[0]===view)[1].replace(/<[^>]+>/g,'')}</h1><div class="card"><p><b>Sin internet.</b> Esta sección necesita conexión. Mientras tanto podés seguir vendiendo en <a href="#vender" id="gv">Vender</a>; las ventas se guardan en este equipo y se suben solas.</p></div>`; $('#gv').onclick = e => { e.preventDefault(); go('vender'); }; return; }
   try { await R[view](); } catch(e){ console.error(e); if (esErrorRed(e) && view !== 'vender') { setOnline(false); go(view); } } }
 async function loadCaja(){ caja = chk(await sb.from('cajas').select('*').eq('estado','abierta').maybeSingle()); guardarSnap(); }
+async function loadCombos(){ combos = chk(await sb.from('combos').select('*, combo_items(producto_id, cantidad)').eq('activo', true).order('nombre')); guardarSnap(); }
 async function loadRefs(){ cats = chk(await sb.from('categorias').select('*').order('nombre')); provs = chk(await sb.from('proveedores').select('*').eq('activo',true).order('nombre')); }
 async function loadNotif(){ const r = await sb.from('notificaciones').select('id',{count:'exact',head:true}).eq('leida',false); notifCount = r.count || 0; }
 function subscribe(){
@@ -549,7 +551,7 @@ R.vender = async () => {
     $('#ab [name=m]').focus(); return; }
   const cajaVieja = new Date(caja.abierta_en).toDateString() !== new Date().toDateString();
   $('#main').innerHTML = (cajaVieja ? `<div class="aviso"><b>La caja #${caja.id} está abierta desde el ${fdate(caja.abierta_en)}.</b> Si ya terminó ese día, cerrala en <a href="#caja" id="ircaja">Caja diaria</a> y abrí una nueva.</div>` : '') + `<div class="grid2"><div>
-    <div class="scanrow"><input id="scan" class="scan" placeholder="${TOUCH ? 'Código o nombre del producto' : 'Escaneá el código o escribí el nombre…  (3*código = 3 unidades)'}" autocomplete="off" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" ${TOUCH ? '' : 'autofocus'}><button type="button" class="cambtn" id="camv" title="Escanear con la cámara" aria-label="Escanear con la cámara">${CAM_ICON}</button></div>
+    <div class="scanrow"><input id="scan" class="scan" placeholder="${TOUCH ? 'Código o nombre del producto' : 'Escaneá el código o escribí el nombre…  (3*código = 3 unidades)'}" autocomplete="off" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" ${TOUCH ? '' : 'autofocus'}><button type="button" class="cambtn" id="camv" title="Escanear con la cámara" aria-label="Escanear con la cámara">${CAM_ICON}</button><button type="button" class="btn sec" id="cmbv" title="Agregar un combo" style="flex:none">🎁 Combos</button></div>
     <div id="results" class="results card" style="display:none;padding:0;margin-top:6px"></div>
     <div class="tbl" style="margin-top:12px"><table><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n pc">Precio</th><th class="n">Subtotal</th><th></th></tr></thead><tbody id="cart"></tbody></table></div>
    </div><div class="card" style="align-self:start">
@@ -565,6 +567,7 @@ R.vender = async () => {
   scan.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); scan._submit(); } };
   scan.oninput = () => { clearTimeout(tmr); const v = scan.value.trim(); if (v.length >= 3 && !/^\d+$/.test(v.replace(/^\d+\*/,''))) tmr = setTimeout(() => searchName(v), 250); else $('#results').style.display='none'; };
   $('#desc').oninput = e => { descuento = numIn(e.target.value); drawCart(); };
+  $('#cmbv').onclick = elegirCombo;
   $('#cobrar').onclick = cobrar; $('#vaciar').onclick = () => { cart = []; descuento = 0; $('#desc').value=''; drawCart(); focusScan(); };
   $('#camv').onclick = () => { const ctl = camScan(async code => { const r = await enqueueScan(code, x => handleScan(x, true)); if (r === 'modal') ctl.cerrar(); return r; }, { continuo: true }); };
   loadProdCache().catch(() => {});
@@ -576,6 +579,9 @@ async function handleScan(v, esCodigo){
   v = String(v || '').trim(); if (!v) return false;
   let q = 1, code = v; const m = v.match(/^(\d+(?:[.,]\d+)?)\*(.+)$/); if (m) { q = numIn(m[1]) || 1; code = m[2].trim(); }
   const raw = code; code = normCode(code); if ($('#results')) $('#results').style.display = 'none'; if (!code) return false;
+  // 0) Código propio de un combo
+  const cmb = combos.find(c => c.codigo_barras && normCode(c.codigo_barras) === code && comboVigente(c));
+  if (cmb) return addCombo(cmb, q);
   // 1) Etiqueta de la balanza
   const bal = leerBalanza(code);
   if (bal) { let p = PC.byPlu.get(bal.plu);
@@ -607,24 +613,73 @@ async function searchName(t, pickFirst){
   box.querySelectorAll('[data-i]').forEach(d => d.onclick = () => { $('#scan').value=''; box.style.display='none'; elegir(list[+d.dataset.i]); focusScan(); });
 }
 function addCart(p, q=1){
-  const it = cart.find(x => x.id === p.id && !x.pesado);
+  const it = cart.find(x => x.id === p.id && !x.pesado && !x.ckey);
   if (it) it.cantidad += q; else cart.unshift({ id:p.id, nombre:p.nombre, precio:Number(p.precio_venta), cantidad:q, stock:Number(p.stock) });
   if (Number(p.precio_venta) <= 0) toast(p.nombre + ' no tiene precio de venta cargado', 'warn');
-  drawCart(); focusScan();
+  aplicarCombosAuto(); drawCart(); focusScan();
 }
+// ===================== COMBOS =====================
+// Un combo agrega sus productos al carrito con el precio repartido proporcionalmente: el stock y el IVA se descuentan
+// de cada producto, y la suma da exactamente el precio del combo. Los precios de cada producto por separado no cambian.
+const comboVigente = c => { const hoy = new Date().toISOString().slice(0, 10); return c.activo !== false && (!c.desde || c.desde <= hoy) && (!c.hasta || c.hasta >= hoy); };
+const comboLista = c => c.combo_items.reduce((t, i) => t + (Number(PC.byId.get(i.producto_id)?.precio_venta) || 0) * Number(i.cantidad), 0);
+function lineasCombo(c, veces = 1){
+  const comps = c.combo_items.map(i => ({ p: PC.byId.get(i.producto_id), cant: Number(i.cantidad) * veces }));
+  const falta = comps.find(x => !x.p); if (falta) throw new Error(`El combo "${c.nombre}" tiene un producto que ya no está activo. Revisalo en Combos y promos.`);
+  const lista = comps.reduce((t, x) => t + (Number(x.p.precio_venta) || 0) * x.cant, 0), objetivo = Math.round(Number(c.precio) * veces * 100) / 100;
+  const ckey = 'c' + c.id + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const L = comps.map(x => ({ id: x.p.id, nombre: x.p.nombre, cantidad: x.cant, stock: Number(x.p.stock), combo: c.nombre, combo_id: c.id, ckey, veces,
+    precio: lista > 0 ? Math.round((Number(x.p.precio_venta) || 0) * objetivo / lista * 100) / 100 : Math.round(objetivo / comps.length / x.cant * 100) / 100 }));
+  // Los centavos de redondeo van al producto con menor cantidad para que el total sea exacto
+  const dif = Math.round((objetivo - L.reduce((t, l) => t + l.precio * l.cantidad, 0)) * 100) / 100;
+  if (Math.abs(dif) >= 0.01) { const l = L.slice().sort((a, b) => a.cantidad - b.cantidad)[0]; l.precio = Math.round((l.precio + dif / l.cantidad) * 100) / 100; }
+  return L; }
+function addCombo(c, veces = 1){
+  try { cart.unshift(...lineasCombo(c, veces)); } catch(e) { beep(false); toast(e.message, 'err'); return false; }
+  drawCart(); focusScan(); return c.nombre; }
+// Si en el carrito están todos los productos de un combo automático, se arma solo (el de mayor ahorro primero)
+function aplicarCombosAuto(){
+  const cands = combos.filter(c => c.automatico && comboVigente(c) && c.combo_items?.length).map(c => ({ c, ahorro: comboLista(c) - Number(c.precio) })).filter(x => x.ahorro > 0.009).sort((a, b) => b.ahorro - a.ahorro);
+  const aplicados = [];
+  for (const { c } of cands) {
+    for (;;) {
+      const libre = id => cart.filter(l => l.id === id && !l.ckey && !l.pesado).reduce((t, l) => t + Number(l.cantidad), 0);
+      if (!c.combo_items.every(i => libre(i.producto_id) >= Number(i.cantidad) - 1e-9)) break;
+      let L; try { L = lineasCombo(c); } catch(e) { break; }
+      for (const i of c.combo_items) { let resta = Number(i.cantidad);
+        for (const l of cart.filter(l => l.id === i.producto_id && !l.ckey && !l.pesado)) { const q = Math.min(resta, l.cantidad); l.cantidad = Math.round((l.cantidad - q) * 1000) / 1000; resta -= q; if (resta <= 1e-9) break; } }
+      cart = cart.filter(l => l.ckey || l.pesado || l.cantidad > 0);
+      cart.unshift(...L); aplicados.push(c.nombre); } }
+  if (aplicados.length) { toast('Combo aplicado: ' + [...new Set(aplicados)].join(', ')); beep(true); }
+  return aplicados.length; }
+function elegirCombo(){
+  const vig = combos.filter(comboVigente);
+  if (!vig.length) return toast('No hay combos activos. Armalos en "Combos y promos".', 'warn');
+  modal('Agregar combo', `<div class="results" style="max-height:60vh;overflow:auto">${vig.map((c, i) => { const l = comboLista(c);
+    return `<div data-c="${i}"><b>${esc(c.nombre)}</b> <span style="float:right"><b>${$$(c.precio)}</b>${l > c.precio ? ` <span class="mut" style="text-decoration:line-through">${$$(l)}</span>` : ''}</span><div class="mut" style="font-size:12px">${c.combo_items.map(i => qf(i.cantidad) + ' × ' + esc(PC.byId.get(i.producto_id)?.nombre || '¿producto?')).join(' + ')}</div></div>`; }).join('')}</div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="cx">Cerrar</button></div>`, b => {
+    b.querySelector('#cx').onclick = closeModal;
+    b.querySelectorAll('[data-c]').forEach(d => d.onclick = () => { closeModal(); addCombo(vig[+d.dataset.c]); });
+  }); }
 const cartTotal = () => Math.max(0, Math.round((cart.reduce((s,i) => s + i.precio*i.cantidad, 0) - descuento) * 100) / 100);
 function drawCart(){
   const tb = $('#cart'); if (!tb) return;
-  tb.innerHTML = cart.length ? cart.map((i,k) => `<tr><td>${esc(i.nombre)}<div class="mob mut" style="font-size:12px">${$$(i.precio)} c/u</div>${i.cantidad > i.stock ? ' <span class="pill pendiente">sin stock suficiente</span>':''}</td>
+  const vistos = new Set();
+  tb.innerHTML = cart.length ? cart.map((i,k) => { let cab = '';
+    if (i.ckey && !vistos.has(i.ckey)) { vistos.add(i.ckey); const tot = cart.filter(x => x.ckey === i.ckey).reduce((t, x) => t + x.precio * x.cantidad, 0);
+      cab = `<tr style="background:#eef6f2"><td colspan="3"><b>🎁 ${esc(i.combo)}</b>${i.veces > 1 ? ' × ' + i.veces : ''}</td><td class="n"><b>${$$(tot)}</b></td><td><button class="btn sec sm" data-delc="${esc(i.ckey)}" aria-label="Quitar combo">✕</button></td></tr>`; }
+    if (i.ckey) return cab + `<tr class="mut"><td style="padding-left:22px">${esc(i.nombre)}</td><td class="n">${qf(i.cantidad)}</td><td class="n pc">${$$(i.precio)}</td><td class="n">${$$(i.precio*i.cantidad)}</td><td></td></tr>`;
+    return `<tr><td>${esc(i.nombre)}<div class="mob mut" style="font-size:12px">${$$(i.precio)} c/u</div>${i.cantidad > i.stock ? ' <span class="pill pendiente">sin stock suficiente</span>':''}</td>
     <td class="n" style="white-space:nowrap">${i.pesado ? `<span title="Pesado">${qf(i.cantidad)} kg</span>` : `<button type="button" class="qbtn" data-dec="${k}" aria-label="Restar uno">−</button> <input class="qty" data-k="${k}" value="${qIn(i.cantidad)}" inputmode="decimal" style="width:62px"> <button type="button" class="qbtn" data-inc="${k}" aria-label="Sumar uno">+</button>`}</td><td class="n pc">${$$(i.precio)}</td><td class="n"><b>${$$(i.precio*i.cantidad)}</b></td>
-    <td><button class="btn sec sm" data-del="${k}" aria-label="Quitar">✕</button></td></tr>`).join('') : `<tr><td colspan="5" class="empty">Escaneá un producto para empezar</td></tr>`;
+    <td><button class="btn sec sm" data-del="${k}" aria-label="Quitar">✕</button></td></tr>`; }).join('') : `<tr><td colspan="5" class="empty">Escaneá un producto para empezar</td></tr>`;
   tb.querySelectorAll('.qty').forEach(i => i.onchange = () => { const v = numIn(i.value); if (v > 0) cart[+i.dataset.k].cantidad = v; else cart.splice(+i.dataset.k,1); drawCart(); });
   tb.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { cart.splice(+b.dataset.del,1); drawCart(); });
-  tb.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { cart[+b.dataset.inc].cantidad += 1; drawCart(); });
+  tb.querySelectorAll('[data-delc]').forEach(b => b.onclick = () => { cart = cart.filter(x => x.ckey !== b.dataset.delc); drawCart(); });
+  tb.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { cart[+b.dataset.inc].cantidad += 1; aplicarCombosAuto(); drawCart(); });
   tb.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const it = cart[+b.dataset.dec]; if (it.cantidad > 1) it.cantidad -= 1; else cart.splice(+b.dataset.dec,1); drawCart(); });
   try { localStorage.setItem(KCART, JSON.stringify({ cart, descuento })); } catch(e){}
   $('#tot').textContent = $$(cartTotal());
-  $('#tinfo').textContent = cart.length ? `${cart.reduce((s,i)=>s+(i.pesado?1:i.cantidad),0).toLocaleString('es-AR')} artículos` + (descuento ? ` · descuento ${$$(descuento)}`:'') : '';
+  $('#tinfo').textContent = cart.length ? `${cart.reduce((s,i)=>s+(i.pesado?1:i.cantidad),0).toLocaleString('es-AR')} artículos` + (cart.some(i=>i.ckey) ? ` · ahorro en combos ${$$(cart.filter(i=>i.ckey).reduce((t,i)=>t+((Number(PC.byId.get(i.id)?.precio_venta)||i.precio)-i.precio)*i.cantidad,0))}` : '') + (descuento ? ` · descuento ${$$(descuento)}`:'') : '';
 }
 function cobrar(){
   if (!cart.length) return toast('No hay productos en la venta', 'warn');
@@ -906,6 +961,67 @@ function importCSV(){
       b.querySelector('#res').innerHTML = `<b class="ok">${creados.length} productos nuevos y ${upd.length} actualizados (a los existentes no se les tocó el stock).</b>`; };
   });
 }
+
+// ===================== COMBOS Y PROMOS =====================
+R.combos = async () => {
+  const L = chk(await sb.from('combos').select('*, combo_items(producto_id, cantidad)').order('activo', {ascending:false}).order('nombre'));
+  combos = L.filter(c => c.activo); guardarSnap();
+  $('#main').innerHTML = `<h1>Combos y promos</h1><p class="mut" style="margin-top:-6px">Armá combos con un precio especial sin tocar el precio de cada producto. En Vender se aplican solos cuando se escanean todos sus productos, o con el botón 🎁 Combos.</p>
+    <div class="row" style="margin-bottom:12px"><button class="btn" id="nc">+ Nuevo combo</button></div>
+    <div class="tbl"><table><thead><tr><th>Combo</th><th>Productos</th><th class="n">Por separado</th><th class="n">Precio combo</th><th class="n">Ahorro</th><th>Vigencia</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${L.length ? L.map((c, i) => { const l = comboLista(c);
+      return `<tr><td><b>${esc(c.nombre)}</b>${c.codigo_barras ? `<div class="mut" style="font-size:12px">cód. ${esc(c.codigo_barras)}</div>` : ''}</td><td style="font-size:13px">${c.combo_items.map(x => qf(x.cantidad) + ' × ' + esc(PC.byId.get(x.producto_id)?.nombre || '¿producto dado de baja?')).join('<br>')}</td>
+        <td class="n">${$$(l)}</td><td class="n"><b>${$$(c.precio)}</b></td><td class="n ${l - c.precio > 0 ? 'ok' : 'err'}">${$$(l - c.precio)}</td>
+        <td style="font-size:13px">${c.desde || c.hasta ? (c.desde ? fday(c.desde) : '…') + ' → ' + (c.hasta ? fday(c.hasta) : '…') : 'Siempre'}</td>
+        <td><span class="pill ${c.activo && comboVigente(c) ? 'pagada' : 'anulada'}">${!c.activo ? 'inactivo' : comboVigente(c) ? (c.automatico ? 'activo · automático' : 'activo · manual') : 'fuera de fecha'}</span></td>
+        <td><button class="btn sec sm" data-e="${i}">Editar</button></td></tr>`; }).join('') : '<tr><td colspan="8" class="empty">Todavía no hay combos. Tocá "+ Nuevo combo".</td></tr>'}</tbody></table></div>`;
+  $('#nc').onclick = () => editCombo({ combo_items: [] });
+  $('#main').querySelectorAll('[data-e]').forEach(b => b.onclick = () => editCombo(L[+b.dataset.e]));
+};
+function editCombo(c){
+  let items = (c.combo_items || []).map(i => ({ id: i.producto_id, cantidad: Number(i.cantidad) }));
+  modal(c.id ? 'Editar combo' : 'Nuevo combo', `<div class="form"><label class="full">Nombre *<input id="cn" value="${esc(c.nombre || '')}" placeholder="ej: Pizza + Cerveza" autofocus></label>
+      <label>Precio del combo *<input id="cpz" inputmode="decimal" value="${c.precio ?? ''}"></label><label>Código de barras propio (opcional)<input id="ccb" value="${esc(c.codigo_barras || '')}" placeholder="si le pegás una etiqueta al combo"></label>
+      <label>Vale desde (opcional)<input id="cde" type="date" value="${c.desde || ''}"></label><label>Hasta (opcional)<input id="cha" type="date" value="${c.hasta || ''}"></label></div>
+    <h3 style="margin:12px 0 6px;font-size:15px">Productos del combo</h3>
+    <div class="scanrow"><input id="cbq" placeholder="Escaneá o buscá un producto para agregarlo" style="flex:1" autocomplete="off"></div><div id="cbr" class="results"></div>
+    <table style="margin-top:8px"><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">Precio c/u</th><th></th></tr></thead><tbody id="cit"></tbody></table>
+    <div id="cres" style="margin-top:8px"></div>
+    <label style="flex-direction:row;align-items:center;gap:8px;margin-top:10px;color:var(--ink)"><input type="checkbox" id="cau" ${c.automatico !== false ? 'checked' : ''} style="min-height:auto;width:18px;height:18px"> Aplicarlo solo cuando se escanean todos sus productos</label>
+    <label style="flex-direction:row;align-items:center;gap:8px;margin-top:6px;color:var(--ink)"><input type="checkbox" id="cac" ${c.activo !== false ? 'checked' : ''} style="min-height:auto;width:18px;height:18px"> Activo</label>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="cx">Cancelar</button><button class="btn" id="ok">Guardar combo</button></div>`, b => {
+    const draw = () => {
+      b.querySelector('#cit').innerHTML = items.map((i, k) => { const p = PC.byId.get(i.id);
+        return `<tr><td>${esc(p?.nombre || '¿producto dado de baja?')}</td><td class="n"><input class="qty" data-q="${k}" value="${i.cantidad}" inputmode="decimal"></td><td class="n">${$$(p?.precio_venta || 0)}</td><td><button class="btn sec sm" data-x="${k}">✕</button></td></tr>`; }).join('') || '<tr><td colspan="4" class="empty">Agregá al menos dos productos</td></tr>';
+      b.querySelectorAll('[data-q]').forEach(x => x.onchange = () => { items[+x.dataset.q].cantidad = numIn(x.value) || 1; draw(); });
+      b.querySelectorAll('[data-x]').forEach(x => x.onclick = () => { items.splice(+x.dataset.x, 1); draw(); });
+      const lista = items.reduce((t, i) => t + (Number(PC.byId.get(i.id)?.precio_venta) || 0) * i.cantidad, 0), pz = numIn(b.querySelector('#cpz').value);
+      b.querySelector('#cres').innerHTML = items.length ? `Por separado: <b>${$$(lista)}</b>${pz > 0 ? ` · Combo: <b>${$$(pz)}</b> · ${lista - pz > 0 ? `<b class="ok">el cliente ahorra ${$$(lista - pz)} (${Math.round((lista - pz) / lista * 100)}%)</b>` : '<b class="err">el combo no es más barato que comprar por separado</b>'}` : ''}` : ''; };
+    const add = p => { if (!p) return; const ex = items.find(i => i.id === p.id); if (ex) ex.cantidad += 1; else items.push({ id: p.id, cantidad: 1 }); b.querySelector('#cbq').value = ''; b.querySelector('#cbr').innerHTML = ''; draw(); };
+    const cbq = b.querySelector('#cbq');
+    cbq._submitCode = code => add(findLocal(code));
+    cbq.oninput = () => { const t = cbq.value.trim().toLowerCase(); if (t.length < 2) return b.querySelector('#cbr').innerHTML = '';
+      const byCode = findLocal(t); const L = byCode ? [byCode] : [...PC.byId.values()].filter(p => String(p.nombre).toLowerCase().includes(t)).slice(0, 8);
+      b.querySelector('#cbr').innerHTML = L.map((p, i) => `<div data-i="${i}">${esc(p.nombre)} <span class="mut">${$$(p.precio_venta)}</span></div>`).join('') || '<div class="mut">Sin resultados</div>';
+      b.querySelectorAll('#cbr [data-i]').forEach(d => d.onclick = () => add(L[+d.dataset.i])); };
+    cbq.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const p = findLocal(cbq.value); if (p) add(p); else b.querySelector('#cbr [data-i]')?.click(); } };
+    b.querySelector('#cpz').oninput = draw;
+    b.querySelector('#cx').onclick = closeModal; draw();
+    b.querySelector('#ok').onclick = async e => {
+      const row = { nombre: b.querySelector('#cn').value.trim(), precio: numIn(b.querySelector('#cpz').value), codigo_barras: normCode(b.querySelector('#ccb').value) || null,
+        desde: b.querySelector('#cde').value || null, hasta: b.querySelector('#cha').value || null, automatico: b.querySelector('#cau').checked, activo: b.querySelector('#cac').checked, updated_at: new Date().toISOString() };
+      if (!row.nombre) return toast('Poné un nombre al combo', 'warn');
+      if (!(row.precio > 0)) return toast('Poné el precio del combo', 'warn');
+      if (!items.length || (items.length < 2 && items[0].cantidad < 2)) return toast('Un combo necesita al menos dos productos (o 2 unidades del mismo)', 'warn');
+      if (row.codigo_barras && findLocal(row.codigo_barras)) return toast('Ese código de barras ya es de un producto', 'err');
+      e.target.disabled = true;
+      try {
+        const sv = c.id ? chk(await sb.from('combos').update(row).eq('id', c.id).select().single()) : chk(await sb.from('combos').insert(row).select().single());
+        if (c.id) chk(await sb.from('combo_items').delete().eq('combo_id', c.id));
+        chk(await sb.from('combo_items').insert(items.map(i => ({ combo_id: sv.id, producto_id: i.id, cantidad: i.cantidad }))));
+        closeModal(); toast('Combo guardado'); await loadCombos(); go('combos');
+      } catch(err) { e.target.disabled = false; toast(/combos_codigo_key/.test(err.message) ? 'Ese código ya lo usa otro combo' : err.message, 'err'); } };
+  }); }
 
 // ===================== STOCK BAJO =====================
 R.stock = async () => {
