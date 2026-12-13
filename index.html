@@ -19,6 +19,7 @@ nav .brand{font-weight:800;color:#fff;font-size:17px;padding:4px 10px 14px}
 nav button{all:unset;cursor:pointer;padding:10px 12px;border-radius:8px;display:flex;justify-content:space-between;align-items:center}
 nav button:hover{background:#1b3a2d}nav button.on{background:var(--pri);color:#fff}
 nav .foot{margin-top:auto;font-size:12px;color:#8fb3a3;padding:8px 10px}
+#offbar{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:90;max-width:min(760px,94vw);padding:10px 14px;border-radius:12px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}#offbar.off{background:#3b2a12;color:#ffe2b8}#offbar.sync{background:#0f3b2c;color:#d6f5e7}#offbar .btn{min-height:30px}
 .badge{background:var(--acc);color:#fff;border-radius:99px;font-size:12px;padding:1px 7px;font-weight:700}
 main{padding:20px 24px;overflow:auto}
 h1{font-size:24px;margin:0 0 14px}h2{font-size:17px;margin:18px 0 8px}
@@ -145,7 +146,7 @@ function loadProdCache(full){
       q = inc ? q.or(`updated_at.gte."${desde}",created_at.gte."${desde}"`) : q.eq('activo', true);
       const r = await q; if (r.error) throw r.error; nuevos.push(...r.data); if (r.data.length < 1000) break; }
     if (!inc) { PC.byKey.clear(); PC.byId.clear(); }
-    nuevos.forEach(pcPut); PC.at = marca; PC.ok = true;
+    nuevos.forEach(pcPut); PC.at = marca; PC.ok = true; setOnline(true); guardarSnap();
   })().finally(() => { PC.loading = null; });
   return PC.loading; }
 function findLocal(code){ for (const k of codeKeys(code)) { const p = PC.byKey.get(k); if (p) return p; } return null; }
@@ -332,6 +333,68 @@ function camScan(onCode, opts = {}){
 // En celulares se precarga el lector para que la cámara lea apenas se abre
 if (TOUCH) setTimeout(() => getDetector().catch(() => {}), 2500);
 
+// ===================== SIN CONEXIÓN =====================
+// Si se corta internet se sigue vendiendo: el catálogo, la caja y la configuración quedan guardados en el equipo,
+// las ventas se guardan en una cola local y se suben solas (en orden y sin duplicar) cuando vuelve la conexión.
+const KSNAP = 'autoservicio_offline_snap', KQ = 'autoservicio_ventas_pendientes';
+const OFF = { online: navigator.onLine, syncing: false, err: null };
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch(e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e) { return false; } };
+const colaVentas = () => lsGet(KQ, []);
+const esErrorRed = e => { const m = String(e?.message || e || ''); return !navigator.onLine || /Failed to fetch|NetworkError|Load failed|network|ERR_INTERNET|ERR_NAME|fetch failed|timeout|AbortError/i.test(m); };
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c === 'x' ? r : (r&3|8)).toString(16); }));
+const PCAMPOS = ['id','nombre','codigo_barras','precio_venta','precio_costo','stock','stock_minimo','alicuota_iva','unidad','activo','categoria_id','proveedor_id'];
+let _snapT = null;
+function guardarSnap(){ clearTimeout(_snapT); _snapT = setTimeout(() => {
+  const prods = [...PC.byId.values()].map(p => Object.fromEntries(PCAMPOS.map(k => [k, p[k]])));
+  lsSet(KSNAP, { at: new Date().toISOString(), cfg, caja, rol, cats, provs, prods }); }, 400); }
+function cargarSnap(){ const sn = lsGet(KSNAP, null); if (!sn) return false;
+  cfg = sn.cfg || {}; caja = sn.caja || null; rol = rol || sn.rol || null; cats = sn.cats || []; provs = sn.provs || [];
+  if (!PC.ok && Array.isArray(sn.prods)) { sn.prods.forEach(pcPut); PC.ok = true; }
+  return true; }
+function setOnline(v){ if (OFF.online === v) return; OFF.online = v; renderOffBar();
+  if (v) { toast('Volvió internet' + (colaVentas().length ? ': subiendo las ventas guardadas…' : '')); sincronizarVentas(); loadProdCache().catch(()=>{}); }
+  else toast('Sin internet: podés seguir vendiendo, las ventas se guardan y se suben solas', 'warn'); }
+window.addEventListener('online', () => setOnline(true));
+window.addEventListener('offline', () => setOnline(false));
+function renderOffBar(){
+  let bar = $('#offbar'); const n = colaVentas().length;
+  if (OFF.online && !n) { bar?.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'offbar'; document.body.appendChild(bar); }
+  bar.className = OFF.online ? 'sync' : 'off';
+  bar.innerHTML = OFF.online
+    ? `${OFF.syncing ? 'Subiendo' : 'Faltan subir'} <b>${n}</b> venta${n===1?'':'s'} hecha${n===1?'':'s'} sin internet${OFF.err ? ' · <span title="' + esc(OFF.err) + '">⚠ ' + esc(OFF.err.slice(0, 90)) + '</span>' : ''} <button class="btn sm" id="offsync" ${OFF.syncing?'disabled':''}>Subir ahora</button>`
+    : `<b>Sin internet</b> · seguí vendiendo normalmente${n ? ` · <b>${n}</b> venta${n===1?'':'s'} guardada${n===1?'':'s'} en este equipo` : ''}. Se suben solas cuando vuelva la conexión.`;
+  bar.querySelector('#offsync')?.addEventListener('click', () => sincronizarVentas(true));
+}
+// Guarda la venta en el equipo y descuenta el stock del catálogo local
+function guardarVentaLocal(v){
+  const q = colaVentas(); q.push(v);
+  if (!lsSet(KQ, q)) throw new Error('No hay lugar en el equipo para guardar la venta');
+  v.items.forEach(i => { const p = PC.byId.get(i.producto_id); if (p) p.stock = Number(p.stock) - Number(i.cantidad); });
+  guardarSnap(); renderOffBar(); }
+async function rpcVenta(v, forzar){
+  let r = await sb.rpc('registrar_venta_offline', { p_uid: v.uid, p_fecha: v.fecha, p_items: v.items, p_pagos: v.pagos, p_descuento: v.descuento, p_cliente: v.cliente, p_forzar: forzar });
+  if (r.error && /JWT|token|expired|401/i.test(r.error.message)) { await sb.auth.refreshSession().catch(()=>{}); r = await sb.rpc('registrar_venta_offline', { p_uid: v.uid, p_fecha: v.fecha, p_items: v.items, p_pagos: v.pagos, p_descuento: v.descuento, p_cliente: v.cliente, p_forzar: forzar }); }
+  return r; }
+async function sincronizarVentas(manual){
+  if (OFF.syncing) return; let q = colaVentas(); if (!q.length) { OFF.err = null; return renderOffBar(); }
+  OFF.syncing = true; renderOffBar(); let subidas = 0;
+  try {
+    for (const v of q.slice()) {
+      const r = await rpcVenta(v, true);
+      if (r.error) { if (esErrorRed(r.error)) { setOnline(false); break; }
+        OFF.err = 'Venta del ' + new Date(v.fecha).toLocaleString('es-AR') + ': ' + r.error.message;
+        if (manual) toast(OFF.err, 'err'); break; }
+      q = colaVentas().filter(x => x.uid !== v.uid); lsSet(KQ, q); subidas++; OFF.err = null; setOnline(true);
+    }
+  } finally { OFF.syncing = false; renderOffBar(); }
+  if (subidas) { toast(`${subidas} venta${subidas===1?'':'s'} sin conexión subida${subidas===1?'':'s'} al sistema`); loadProdCache().catch(()=>{}); if (view === 'caja' || view === 'ventas') go(view); }
+}
+setInterval(() => { if (colaVentas().length && navigator.onLine) sincronizarVentas(); }, 20000);
+// La app también abre sin internet (copia guardada por el service worker)
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
+
 // ===================== LOGIN =====================
 async function start(){
   const { data:{ session } } = await sb.auth.getSession();
@@ -380,6 +443,16 @@ sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') setTimeout(() 
 // ===================== ESTRUCTURA =====================
 const VIEWS = [['vender','Vender <span class="kb">(F1)</span>'],['productos','Productos'],['stock','Stock bajo'],['proveedores','Proveedores'],['clientes','Clientes'],['caja','Caja diaria'],['ventas','Ventas'],['historial','Historial'],['reportes','Reportes e IVA'],['config','Configuración']];
 async function boot(){
+  // Sin internet: se arranca con lo guardado en el equipo (catálogo, caja, configuración)
+  const sn = lsGet(KSNAP, null);
+  if (sn && (!navigator.onLine || await sb.rpc('mi_rol').then(r => r.error && esErrorRed(r.error), () => true))) {
+    OFF.online = false; rol = sn.rol; cargarSnap();
+    $('#root').innerHTML = `<div class="app"><nav id="nav"></nav><main id="main"></main></div>`;
+    renderOffBar(); go('vender');
+    // cuando vuelva internet se recarga todo normalmente
+    const reintento = setInterval(async () => { if (!navigator.onLine) return; let r = null; try { r = await sb.rpc('mi_rol'); } catch(e) {}
+      if (r && !r.error) { clearInterval(reintento); OFF.online = true; await sincronizarVentas(); boot(); } }, 10000);
+    return; }
   // Rol del usuario: solo entran los autorizados por un dueño (tabla usuarios_sistema)
   const rr = await sb.rpc('mi_rol');
   if (rr.error && /mi_rol|function|PGRST202/i.test(rr.error.message + rr.error.code)) rol = 'dueno'; // base todavía sin roles
@@ -394,6 +467,7 @@ async function boot(){
   subscribe();
   clearInterval(window._pcTimer); window._pcTimer = setInterval(() => loadProdCache().catch(() => {}), 30000);
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(()=>{});
+  guardarSnap(); renderOffBar(); sincronizarVentas();
   go(location.hash.slice(1) || 'vender');
 }
 function renderNav(){
@@ -404,8 +478,10 @@ function renderNav(){
   $('#nav').querySelectorAll('[data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
   $('#logout').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.hash=''; renderLogin(); };
 }
-async function go(v){ view = VIEWS.some(x => x[0]===v) && (v !== 'config' || rol === 'dueno') ? v : 'vender'; history.replaceState(null,'','#'+view); renderNav(); $('#main').innerHTML = '<div class="empty">Cargando…</div>'; try { await R[view](); } catch(e){ console.error(e); } }
-async function loadCaja(){ caja = chk(await sb.from('cajas').select('*').eq('estado','abierta').maybeSingle()); }
+async function go(v){ view = VIEWS.some(x => x[0]===v) && (v !== 'config' || rol === 'dueno') ? v : 'vender'; history.replaceState(null,'','#'+view); renderNav(); $('#main').innerHTML = '<div class="empty">Cargando…</div>';
+  if (!OFF.online && view !== 'vender') { $('#main').innerHTML = `<h1>${VIEWS.find(x=>x[0]===view)[1].replace(/<[^>]+>/g,'')}</h1><div class="card"><p><b>Sin internet.</b> Esta sección necesita conexión. Mientras tanto podés seguir vendiendo en <a href="#vender" id="gv">Vender</a>; las ventas se guardan en este equipo y se suben solas.</p></div>`; $('#gv').onclick = e => { e.preventDefault(); go('vender'); }; return; }
+  try { await R[view](); } catch(e){ console.error(e); if (esErrorRed(e) && view !== 'vender') { setOnline(false); go(view); } } }
+async function loadCaja(){ caja = chk(await sb.from('cajas').select('*').eq('estado','abierta').maybeSingle()); guardarSnap(); }
 async function loadRefs(){ cats = chk(await sb.from('categorias').select('*').order('nombre')); provs = chk(await sb.from('proveedores').select('*').eq('activo',true).order('nombre')); }
 async function loadNotif(){ const r = await sb.from('notificaciones').select('id',{count:'exact',head:true}).eq('leida',false); notifCount = r.count || 0; }
 function subscribe(){
@@ -456,14 +532,18 @@ async function handleScan(v, esCodigo){
   v = String(v || '').trim(); if (!v) return false;
   let q = 1, code = v; const m = v.match(/^(\d+(?:[.,]\d+)?)\*(.+)$/); if (m) { q = numIn(m[1]) || 1; code = m[2].trim(); }
   const raw = code; code = normCode(code); if ($('#results')) $('#results').style.display = 'none'; if (!code) return false;
-  let f; try { f = await findProduct(code); } catch(e) { beep(false); toast('No se pudo buscar el código ' + code + ' (revisá internet): ' + e.message, 'err'); return false; }
+  let f; if (!OFF.online) f = (p => p ? { p } : null)(findLocal(code));
+  else try { f = await findProduct(code); } catch(e) { if (esErrorRed(e)) { setOnline(false); f = (p => p ? { p } : null)(findLocal(code)); } else { beep(false); toast('No se pudo buscar el código ' + code + ': ' + e.message, 'err'); return false; } }
   if (f?.p) { addCart(f.p, q); return f.p.nombre; }
+  if (!OFF.online) { beep(false); toast('Código ' + code + ' no está en el catálogo guardado. Sin internet no se pueden dar de alta productos: buscalo por nombre o cobralo cuando vuelva la conexión.', 'warn'); return false; }
   if (f?.inactivo) { beep(false); reactivarProducto(f.inactivo, np => np?.id && view === 'vender' && addCart(np, q)); return 'modal'; }
   if (esCodigo || /^\d{4,}$/.test(code)) { beep(false); toast('Código ' + code + ' no registrado: cargalo ahora', 'warn'); editProducto({codigo_barras: code}, np => np?.id && view === 'vender' && addCart(np, q)); return 'modal'; }
   searchName(raw, true); return false;
 }
 async function searchName(t, pickFirst){
-  const list = chk(await sb.from('productos').select('*').eq('activo',true).ilike('nombre', `%${t}%`).order('nombre').limit(12));
+  let list; const local = () => { const n = t.toLowerCase(); return [...PC.byId.values()].filter(p => String(p.nombre).toLowerCase().includes(n)).sort((a,b) => String(a.nombre).localeCompare(b.nombre)).slice(0, 12); };
+  if (!OFF.online) list = local(); else { const r = await sb.from('productos').select('*').eq('activo',true).ilike('nombre', `%${t}%`).order('nombre').limit(12);
+    if (r.error) { if (!esErrorRed(r.error)) throw r.error; setOnline(false); list = local(); } else list = r.data; }
   const box = $('#results'); if (!box) return;
   if (!list.length) { box.innerHTML = '<div class="mut">Sin resultados</div>'; box.style.display='block'; return; }
   if (pickFirst && list.length === 1) { $('#scan').value=''; box.style.display='none'; return addCart(list[0], 1); }
@@ -543,7 +623,17 @@ function cobrar(){
       if (pagos.some(p=>p.medio==='cuenta_corriente') && !cliente) { ok.disabled = false; return toast('Elegí el cliente para la cuenta corriente', 'err'); }
       const cli = cliente ? { id: cliente.id } : null;
       const qrMonto = Math.round(pagos.filter(p=>p.medio==='qr').reduce((s,p)=>s+p.monto,0)*100)/100;
-      const r = await sb.rpc('registrar_venta', { p_items: cart.map(i => ({producto_id:i.id, cantidad:i.cantidad, precio_unitario:i.precio})), p_pagos: pagos.filter(p=>p.monto>0 && p.medio!=='qr'), p_descuento: descuento, p_cliente: cli });
+      const venta = { uid: uuid(), fecha: new Date().toISOString(), caja_id: caja?.id, total,
+        items: cart.map(i => ({producto_id:i.id, cantidad:i.cantidad, precio_unitario:i.precio})), pagos: pagos.filter(p=>p.monto>0 && p.medio!=='qr'), descuento, cliente: cli };
+      let r = null;
+      if (OFF.online) { r = await rpcVenta(venta, false); if (r.error && esErrorRed(r.error)) { setOnline(false); r = null; } }
+      if (!r) { // Sin internet: la venta se guarda en el equipo
+        if (qrMonto > 0) { ok.disabled = false; return toast('Sin internet no se puede cobrar con QR de Mercado Pago. Cobrá en efectivo, tarjeta o transferencia.', 'err'); }
+        try { guardarVentaLocal(venta); } catch(e) { ok.disabled = false; return toast(e.message, 'err'); }
+        const vueltoL = box.querySelector('#vuelto').textContent, itemsL = cart.slice(), dL = descuento;
+        cart = []; descuento = 0; closeModal(); go('vender');
+        lastTicket = { id: 'S/C ' + venta.uid.slice(0, 6).toUpperCase(), items: itemsL, total, desc: dL, pagos };
+        return toast(`Venta guardada sin internet · ${$$(total)}` + (pagos.some(p=>p.medio==='efectivo') ? ` · vuelto ${vueltoL}` : '') + ' · se sube sola al volver la conexión', 'warn'); }
       if (r.error) { ok.disabled = false; return toast(r.error.message, 'err'); }
       const vuelto = box.querySelector('#vuelto').textContent; const items = cart.slice(); const d0 = descuento;
       cart = []; descuento = 0; closeModal(); go('vender');
@@ -1132,6 +1222,7 @@ R.caja = async () => {
     const btn = e.target.querySelector('button');
     if (!btn.dataset.conf) { btn.dataset.conf = 1; btn.textContent = `Confirmar cierre con ${$$(numIn(d.d))} contados`; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.conf; btn.textContent = 'Cerrar caja del día'; } }, 6000); return; }
     btn.disabled = true;
+    if (colaVentas().length) { await sincronizarVentas(true); if (colaVentas().length) return toast(`Hay ${colaVentas().length} venta(s) hechas sin internet que todavía no se subieron. Subilas antes de cerrar la caja (barra de abajo → Subir ahora).`, 'err'); }
     const r = chk(await sb.rpc('cerrar_caja', {p_caja_id: caja.id, p_efectivo_declarado: numIn(d.d), p_observaciones: d.o || null}));
     caja = null; modal('Caja cerrada', `<div class="kpis"><div class="kpi"><span>Esperado</span><b>${$$(r.esperado)}</b></div><div class="kpi"><span>Contado</span><b>${$$(r.declarado)}</b></div>
       <div class="kpi"><span>Diferencia</span><b class="${r.diferencia<0?'err':'ok'}">${$$(r.diferencia)}</b></div></div><p>${Math.abs(r.diferencia) < 1 ? 'La caja cerró justa.' : r.diferencia < 0 ? 'Falta efectivo respecto de lo registrado.' : 'Sobra efectivo respecto de lo registrado.'}</p>
