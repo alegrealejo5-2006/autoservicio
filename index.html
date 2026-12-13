@@ -769,7 +769,7 @@ R.stock = async () => {
       const siguiente = c => { if (c) hechos++;
         if (i >= ids.length) { toast(hechos ? `${hechos} pedido(s) confirmado(s)` : 'No se confirmó ningún pedido', hechos ? '' : 'warn'); return go('stock'); }
         const pid = ids[i++], P = provsAll.find(x => x.id === +pid);
-        const items = byProv[pid].map(p => ({id:p.id, nombre:p.nombre, cantidad:Math.max(1, Math.ceil(p.stock_minimo*2 - p.stock)), costo:Number(p.precio_costo)||0, stock:Number(p.stock), min:Number(p.stock_minimo)}));
+        const items = byProv[pid].map(p => ({id:p.id, nombre:p.nombre, cantidad:Math.max(1, Math.ceil(p.stock_minimo*2 - p.stock)), costo:Number(p.precio_costo)||0, stock:Number(p.stock), min:Number(p.stock_minimo), codigo:p.codigo_barras, unidad:p.unidad}));
         nuevoPedido(P, false, items, { paso: ids.length > 1 ? `${i} de ${ids.length}` : '', onDone: siguiente }); };
       if (sinProv) toast(`${sinProv} producto(s) con stock bajo no tienen proveedor asignado: asignalo en Productos para poder pedirlos`, 'warn');
       siguiente();
@@ -804,7 +804,7 @@ function editProveedor(p){
   });
 }
 async function cuentaProveedor(id){
-  const [pv, cs, ps] = await Promise.all([sb.from('proveedores').select('*').eq('id',id).single(), sb.from('compras').select('*, compra_items(cantidad,costo_unitario,subtotal,productos(nombre))').eq('proveedor_id',id).order('created_at',{ascending:false}).limit(50), sb.from('pagos_proveedores').select('*').eq('proveedor_id',id).order('fecha',{ascending:false}).limit(50)]);
+  const [pv, cs, ps] = await Promise.all([sb.from('proveedores').select('*').eq('id',id).single(), sb.from('compras').select('*, compra_items(id,producto_id,cantidad,costo_unitario,subtotal,productos(nombre,codigo_barras,unidad,stock,stock_minimo))').eq('proveedor_id',id).order('created_at',{ascending:false}).limit(50), sb.from('pagos_proveedores').select('*').eq('proveedor_id',id).order('fecha',{ascending:false}).limit(50)]);
   const P = chk(pv), C = chk(cs), Pg = chk(ps);
   const det = $('#det'); det.innerHTML = `<div class="card" style="margin-top:16px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(P.nombre)}</h2>
    <div class="row"><button class="btn sec sm" id="ed">Editar datos</button><button class="btn sm" id="ning">+ Ingresar mercadería</button><button class="btn sec sm" id="nped">+ Nuevo pedido</button><button class="btn acc sm" id="npag">+ Registrar pago</button></div></div>
@@ -821,12 +821,20 @@ async function cuentaProveedor(id){
   $('#ning').onclick = () => nuevoPedido(P, true);
   $('#npag').onclick = () => nuevoPago(P, C.filter(c => c.estado==='recibido'));
   det.querySelectorAll('[data-em]').forEach(b => b.onclick = () => { const c = C.find(x => x.id === +b.dataset.em);
-    modal('Enviar pedido #' + c.id + ' por email', `<label>Email del proveedor<input id="to" type="email" value="${esc(P.email||'')}" autofocus></label>
-      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="cx">Cancelar</button><button class="btn" id="ok">Enviar nota de pedido</button></div>`, m => {
+    const pedirEmail = items => modal('Enviar pedido #' + c.id + ' por email', `<label>Email del proveedor<input id="to" type="email" value="${esc(P.email||'')}" autofocus></label>
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="cx">Cancelar</button><button class="btn" id="ok">Siguiente: cantidades</button></div>`, m => {
       m.querySelector('#cx').onclick = closeModal;
-      m.querySelector('#ok').onclick = async () => { const to = m.querySelector('#to').value.trim().toLowerCase(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) return toast('Email inválido', 'warn');
-        if (to !== String(P.email||'').toLowerCase()) { await sb.from('proveedores').update({email: to}).eq('id', P.id); P.email = to; }
-        closeModal(); await enviarPedidoEmail(c.id, to, P, () => cuentaProveedor(id)); }; }); });
+      m.querySelector('#ok').onclick = () => { const to = m.querySelector('#to').value.trim().toLowerCase(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) return toast('Email inválido', 'warn');
+        revisarCantidades({ P, items, obs: c.observaciones, para: to, mandar: true, volver: lista => pedirEmail(lista),
+          confirmar: async lista => {
+            // Las cantidades elegidas reemplazan las del pedido guardado
+            for (const it of items) { const n = lista.find(x => x.ciid === it.ciid);
+              if (!n) chk(await sb.from('compra_items').delete().eq('id', it.ciid));
+              else if (Number(n.cantidad) !== Number(it.cant0)) chk(await sb.from('compra_items').update({cantidad: n.cantidad}).eq('id', it.ciid)); }
+            if (to !== String(P.email||'').toLowerCase()) { await sb.from('proveedores').update({email: to}).eq('id', P.id); P.email = to; }
+            closeModal(); await enviarPedidoEmail(c.id, to, P, () => cuentaProveedor(id)); } }); }; });
+    pedirEmail(c.compra_items.map(i => ({ ciid: i.id, cant0: Number(i.cantidad), id: i.producto_id, nombre: i.productos?.nombre, cantidad: Number(i.cantidad), costo: Number(i.costo_unitario),
+      codigo: i.productos?.codigo_barras, unidad: i.productos?.unidad, stock: Number(i.productos?.stock), min: Number(i.productos?.stock_minimo) }))); });
   det.querySelectorAll('[data-cc]').forEach(b => b.onclick = async () => { chk(await sb.rpc('anular_compra', {p_compra_id: +b.dataset.cc, p_motivo: 'Pedido cancelado'})); toast('Pedido cancelado'); cuentaProveedor(id); });
   det.querySelectorAll('[data-dv]').forEach(b => b.onclick = () => { const c = C.find(x => x.id === +b.dataset.dv);
     modal('Devolver / anular compra #' + c.id, `<p>Se va a <b>descontar del stock</b> toda la mercadería de esta compra y su importe deja de contar como deuda con ${esc(P.nombre)}.</p>
@@ -877,7 +885,7 @@ function nuevoPedido(P, directo = false, inicial = [], opts = {}){
       b.querySelectorAll('[data-x]').forEach(x => x.onclick = () => { items.splice(+x.dataset.x,1); draw(); }); };
     const add = p => { const ex = items.find(i=>i.id===p.id);
       if (ex) { if (directo) ex.cantidad += 1; }
-      else items.unshift({id:p.id, nombre:p.nombre, cantidad: directo ? 1 : Math.max(1, Math.ceil(p.stock_minimo*2 - p.stock)), costo:p.precio_costo, stock:Number(p.stock), min:Number(p.stock_minimo)});
+      else items.unshift({id:p.id, nombre:p.nombre, cantidad: directo ? 1 : Math.max(1, Math.ceil(p.stock_minimo*2 - p.stock)), costo:p.precio_costo, stock:Number(p.stock), min:Number(p.stock_minimo), codigo:p.codigo_barras, unidad:p.unidad});
       draw(); };
     const bq = b.querySelector('#bq'); let t;
     const ofrecerCrear = v => { b.querySelector('#br').innerHTML = `<div data-new="1" class="ok">+ Código ${esc(v)} no registrado: crear producto</div>`;
@@ -904,14 +912,26 @@ function nuevoPedido(P, directo = false, inicial = [], opts = {}){
     b.querySelector('#sug').onclick = async () => { const L = chk(await sb.from('productos').select('*').eq('proveedor_id',P.id).eq('activo',true).gt('stock_minimo',0)); L.filter(p => Number(p.stock) <= Number(p.stock_minimo)).forEach(add); if (!items.length) toast('Ningún producto de este proveedor está bajo el mínimo'); };
     b.querySelector('#cx').onclick = () => { closeModal(); opts.onDone?.(null); };
     const emto = b.querySelector('#emto'); emto?.addEventListener('input', () => { b.querySelector('#em').checked = emailOk(emto.value); });
+    if (opts._obs) { b.querySelector('#ob').value = opts._obs; delete opts._obs; }
     draw();
+    const guardarPedido = async (lista, obs, mandar, para) => {
+      const c = chk(await sb.from('compras').insert({proveedor_id:P.id, observaciones:obs||null}).select().single());
+      chk(await sb.from('compra_items').insert(lista.map(i => ({compra_id:c.id, producto_id:i.id, cantidad:i.cantidad, costo_unitario:i.costo}))));
+      const after = async () => { if (opts.onDone) return opts.onDone(c); if (view === 'proveedores') { await R.proveedores(); cuentaProveedor(P.id); } else go(view); };
+      if (mandar && para !== String(P.email || '').trim().toLowerCase()) { await sb.from('proveedores').update({email: para}).eq('id', P.id); P.email = para; loadRefs().catch(()=>{}); }
+      closeModal(); toast('Pedido #' + c.id + ' guardado');
+      if (mandar) await enviarPedidoEmail(c.id, para, P, after); else after(); };
     b.querySelector('#ok').onclick = async e => { const pedir = items.filter(i => Number(i.cantidad) > 0);
       if (!pedir.length) return toast('Poné la cantidad de al menos un producto','warn');
       const mandar = !directo && b.querySelector('#em').checked, para = (emto?.value || '').trim().toLowerCase();
       if (mandar && !emailOk(para)) return toast('Escribí un email válido del proveedor o destildá el envío', 'warn');
+      const obs = b.querySelector('#ob').value.trim();
+      if (!directo) return revisarCantidades({ P, items: pedir, obs, para, mandar,
+        volver: lista => { opts._obs = obs; reabrir(lista); },
+        confirmar: async lista => guardarPedido(lista, obs, mandar, para) });
       e.target.disabled = true;
       try {
-        const c = chk(await sb.from('compras').insert({proveedor_id:P.id, observaciones:b.querySelector('#ob').value.trim()||null}).select().single());
+        const c = chk(await sb.from('compras').insert({proveedor_id:P.id, observaciones:obs||null}).select().single());
         chk(await sb.from('compra_items').insert(pedir.map(i => ({compra_id:c.id, producto_id:i.id, cantidad:i.cantidad, costo_unitario:i.costo}))));
         const after = async () => { if (opts.onDone) return opts.onDone(c); if (view === 'proveedores') { await R.proveedores(); cuentaProveedor(P.id); } else go(view); };
         if (directo) { const full = chk(await sb.from('compras').select('*, compra_items(cantidad,costo_unitario,subtotal,productos(nombre))').eq('id', c.id).single());
@@ -923,6 +943,29 @@ function nuevoPedido(P, directo = false, inicial = [], opts = {}){
       } catch(err) { e.target.disabled = false; throw err; } };
   });
 }
+// ---------- Paso final: cuánto encargar de cada producto (es lo que se pide en el email) ----------
+function revisarCantidades({ P, items, obs, para, mandar, volver, confirmar }){
+  let lista = items.map(i => ({...i, cantidad: Number(i.cantidad) || 0}));
+  modal('¿Cuánto le encargás a ' + P.nombre + '?', `<p class="mut" style="margin-top:-6px">Escribí la cantidad exacta de cada producto. ${mandar ? 'Es la cantidad que se le va a pedir en el email a <b>' + esc(para) + '</b>.' : 'El pedido se guarda sin enviar email.'}</p>
+    <table><thead><tr><th>Producto</th><th class="n">Cantidad a encargar</th></tr></thead><tbody id="rv"></tbody></table>
+    ${mandar ? '<h3 style="margin:14px 0 6px;font-size:14px">Así sale el email</h3><pre id="pv" style="white-space:pre-wrap;background:var(--bg,#f6f6f6);padding:10px;border-radius:8px;font-size:12px;max-height:200px;overflow:auto;margin:0"></pre>' : ''}
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="bk">← Volver</button><button class="btn" id="go">${mandar ? 'Guardar y enviar pedido' : 'Guardar pedido'}</button></div>`, b => {
+    const preview = () => { const pv = b.querySelector('#pv'); if (!pv) return;
+      pv.textContent = textoPedido({ id: 'nuevo', created_at: new Date().toISOString(), observaciones: obs,
+        compra_items: lista.map(i => ({ cantidad: i.cantidad, productos: { nombre: i.nombre, codigo_barras: i.codigo || null, unidad: i.unidad || 'u' } })) }, P); };
+    const draw = () => { b.querySelector('#rv').innerHTML = lista.map((i, k) => `<tr><td><b>${esc(i.nombre)}</b>${i.min > 0 ? `<div class="mut" style="font-size:12px">Stock ${qf(i.stock)} · mínimo ${qf(i.min)}</div>` : ''}</td>
+        <td class="n" style="white-space:nowrap"><button type="button" class="btn sec sm" data-dn="${k}">−</button> <input class="qty" data-q="${k}" value="${i.cantidad}" inputmode="decimal" style="width:80px;font-size:16px;font-weight:600;text-align:center"> <button type="button" class="btn sec sm" data-up="${k}">+</button></td></tr>`).join('');
+      b.querySelectorAll('[data-q]').forEach(x => { x.oninput = () => { lista[+x.dataset.q].cantidad = numIn(x.value); preview(); }; x.onfocus = () => x.select(); });
+      b.querySelectorAll('[data-up]').forEach(x => x.onclick = () => { lista[+x.dataset.up].cantidad += 1; draw(); });
+      b.querySelectorAll('[data-dn]').forEach(x => x.onclick = () => { const it = lista[+x.dataset.dn]; it.cantidad = Math.max(0, it.cantidad - 1); draw(); });
+      preview(); };
+    draw(); if (!TOUCH) b.querySelector('[data-q]')?.focus();
+    b.querySelector('#bk').onclick = () => volver(lista);
+    b.querySelector('#go').onclick = async e => { const fin = lista.filter(i => i.cantidad > 0);
+      if (!fin.length) return toast('Poné la cantidad de al menos un producto', 'warn');
+      e.target.disabled = true; try { await confirmar(fin); } catch(err) { e.target.disabled = false; toast(err.message, 'err'); } };
+  });
+}
 // ---------- Envío de la nota de pedido por email ----------
 async function pedidoCall(body){
   const r = await sb.functions.invoke('enviar-pedido', { body });
@@ -931,7 +974,7 @@ async function pedidoCall(body){
 }
 function textoPedido(c, P){
   const fecha = new Date(c.created_at || Date.now()).toLocaleDateString('es-AR'), neg = cfg.nombre_negocio || 'Autoservicio';
-  return [`${P.contacto ? 'Estimado/a ' + P.contacto : 'Estimados ' + P.nombre}:`, '', `Por medio del presente les solicitamos el siguiente pedido de mercadería (Nota de pedido N° ${c.id} del ${fecha}):`, '',
+  return [`${P.contacto ? 'Estimado/a ' + P.contacto : 'Estimados ' + P.nombre}:`, '', `Por medio del presente les solicitamos el siguiente pedido de mercadería (Nota de pedido${c.id === 'nuevo' ? '' : ' N° ' + c.id} del ${fecha}):`, '',
     ...c.compra_items.filter(i => Number(i.cantidad) > 0).map((i, k) => `${k + 1}. ${i.productos?.nombre}${i.productos?.codigo_barras ? ' (cód. ' + i.productos.codigo_barras + ')' : ''}: ${qf(i.cantidad)} ${i.productos?.unidad || 'u'}`),
     '', c.observaciones ? 'Observaciones: ' + c.observaciones + '\n' : '', 'Les pedimos que nos confirmen la disponibilidad, los precios vigentes y la fecha estimada de entrega respondiendo a este correo.', '',
     'Saludos cordiales,', neg, cfg.domicilio || '', cfg.telefono_negocio ? 'Tel. ' + cfg.telefono_negocio : ''].join('\n');
