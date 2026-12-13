@@ -486,7 +486,7 @@ function nuevaPassword(recupero){
 sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') setTimeout(() => nuevaPassword(true), 300); });
 
 // ===================== ESTRUCTURA =====================
-const VIEWS = [['vender','Vender <span class="kb">(F1)</span>'],['productos','Productos'],['combos','Combos y promos'],['stock','Stock bajo'],['proveedores','Proveedores'],['clientes','Clientes'],['caja','Caja diaria'],['ventas','Ventas'],['historial','Historial'],['reportes','Reportes e IVA'],['config','Configuración']];
+const VIEWS = [['vender','Vender <span class="kb">(F1)</span>'],['productos','Productos'],['combos','Combos y promos'],['stock','Stock y vencimientos'],['proveedores','Proveedores'],['clientes','Clientes'],['caja','Caja diaria'],['ventas','Ventas'],['historial','Historial'],['rotacion','Rotación de productos'],['reportes','Reportes e IVA'],['config','Configuración']];
 async function boot(){
   // Sin internet: se arranca con lo guardado en el equipo (catálogo, caja, configuración)
   const sn = lsGet(KSNAP, null);
@@ -513,11 +513,12 @@ async function boot(){
   clearInterval(window._pcTimer); window._pcTimer = setInterval(() => loadProdCache().catch(() => {}), 30000);
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(()=>{});
   guardarSnap(); renderOffBar(); sincronizarVentas();
+  loadVenc().then(() => { if (vencCount) toast(`Tenés ${vencCount} producto(s) vencidos o por vencer: revisalos en Stock y vencimientos`, 'warn'); });
   go(location.hash.slice(1) || 'vender');
 }
 function renderNav(){
   $('#nav').innerHTML = `<div class="brand">${esc(cfg?.nombre_negocio || 'Autoservicio')}</div>` +
-    VIEWS.filter(([k]) => rol === 'dueno' || k !== 'config').map(([k,l]) => `<button data-v="${k}" class="${view===k?'on':''}">${l}${k==='stock' && notifCount ? `<span class="badge">${notifCount}</span>`:''}</button>`).join('') +
+    VIEWS.filter(([k]) => rol === 'dueno' || k !== 'config').map(([k,l]) => `<button data-v="${k}" class="${view===k?'on':''}">${l}${k==='stock' && (notifCount + vencCount) ? `<span class="badge">${notifCount + vencCount}</span>`:''}</button>`).join('') +
     `<div class="foot"><span class="cj">${caja ? `Caja #${caja.id} abierta` : 'Caja cerrada'}<br></span><a href="#" id="cambpass" style="color:#8fb3a3">Cambiar contraseña</a><br><a href="#" id="logout" style="color:#8fb3a3">Cerrar sesión</a></div>`;
   $('#cambpass').onclick = e => { e.preventDefault(); nuevaPassword(false); };
   $('#nav').querySelectorAll('[data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
@@ -898,18 +899,37 @@ R.productos = async () => {
     modal('Ingresar mercadería', `<label>¿De qué proveedor es la mercadería?<select id="pv">${provs.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></label>
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="cx">Cancelar</button><button class="btn" id="ok">Empezar a escanear</button></div>`, b => {
       b.querySelector('#cx').onclick = closeModal; b.querySelector('#ok').onclick = () => nuevoPedido(provs.find(p => p.id === +b.querySelector('#pv').value), true); }); };
-  $('#aum').onclick = () => modal('Actualizar precios de venta', `<p class="mut">Se aplica a los ${list.length} productos del filtro actual.</p><div class="form"><label>Porcentaje (ej: 8 o -5)<input id="pct" inputmode="decimal" autofocus></label>
-    <label>Redondear a<select id="rd"><option value="1">$1</option><option value="10" selected>$10</option><option value="50">$50</option><option value="100">$100</option></select></label></div>
-    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="cx">Cancelar</button><button class="btn" id="go">Aplicar</button></div>`, b => {
-      b.querySelector('#cx').onclick = closeModal;
-      b.querySelector('#go').onclick = async () => { const pct = numIn(b.querySelector('#pct').value), rd = +b.querySelector('#rd').value; if (!pct) return;
-        b.querySelector('#go').disabled = true;
-        for (const p of list) chk(await sb.from('productos').update({ precio_venta: Math.round(p.precio_venta*(1+pct/100)/rd)*rd }).eq('id', p.id));
-        loadProdCache().catch(() => {});
-        closeModal(); toast(`Precios actualizados ${pct}% en ${list.length} productos`); load(); }; });
+  $('#aum').onclick = () => actualizarPrecios(list, load);
   $('#imp').onclick = importCSV;
   load(); if (!TOUCH) $('#pq').focus();
 };
+// Aumento (o baja) de precios por %: ej. el proveedor avisa que la Coca-Cola aumentó 5%
+function actualizarPrecios(base, after){
+  let sel = new Set(base.map(p => p.id));
+  modal('Actualizar precios por porcentaje', `<p class="mut" style="margin-top:-6px">Tomé los ${base.length} productos que estás viendo en la lista (usá el buscador o el filtro de proveedor antes, ej. "coca"). Destildá los que no cambian.</p>
+    <div class="form"><label>Porcentaje (ej: 5 · para bajar: -5)<input id="pct" inputmode="decimal" autofocus></label>
+      <label>Qué cambia<select id="qc"><option value="ambos">Costo y precio de venta (mantiene el margen)</option><option value="venta">Solo el precio de venta</option><option value="costo">Solo el costo</option></select></label>
+      <label>Redondear el precio de venta a<select id="rd"><option value="1">$1</option><option value="10" selected>$10</option><option value="50">$50</option><option value="100">$100</option></select></label></div>
+    <div class="tbl" style="margin-top:10px;max-height:45vh;overflow:auto"><table><thead><tr><th><input type="checkbox" id="all" checked style="min-height:auto"></th><th>Producto</th><th class="n">Costo</th><th class="n">Venta</th></tr></thead><tbody id="ap"></tbody></table></div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="cx">Cancelar</button><button class="btn" id="go">Aplicar</button></div>`, b => {
+    const calc = p => { const pct = numIn(b.querySelector('#pct').value), qc = b.querySelector('#qc').value, rd = +b.querySelector('#rd').value, f = 1 + pct / 100;
+      return { costo: qc !== 'venta' ? Math.round(Number(p.precio_costo || 0) * f * 100) / 100 : Number(p.precio_costo || 0),
+               venta: qc !== 'costo' ? Math.round(Number(p.precio_venta || 0) * f / rd) * rd : Number(p.precio_venta || 0) }; };
+    const flecha = (a, n) => Math.abs(a - n) < 0.005 ? $$(a) : `<span class="mut" style="text-decoration:line-through">${$$(a)}</span> <b>${$$(n)}</b>`;
+    const draw = () => { const pct = numIn(b.querySelector('#pct').value);
+      b.querySelector('#ap').innerHTML = base.map(p => { const n = calc(p), on = sel.has(p.id);
+        return `<tr class="${on ? '' : 'mut'}"><td><input type="checkbox" data-s="${p.id}" ${on ? 'checked' : ''} style="min-height:auto"></td><td>${esc(p.nombre)}</td><td class="n">${on && pct ? flecha(Number(p.precio_costo||0), n.costo) : $$(p.precio_costo||0)}</td><td class="n">${on && pct ? flecha(Number(p.precio_venta||0), n.venta) : $$(p.precio_venta||0)}</td></tr>`; }).join('');
+      b.querySelectorAll('[data-s]').forEach(x => x.onchange = () => { x.checked ? sel.add(+x.dataset.s) : sel.delete(+x.dataset.s); draw(); });
+      b.querySelector('#go').textContent = `Aplicar ${pct ? (pct > 0 ? '+' : '') + pct + '% ' : ''}a ${sel.size} producto${sel.size === 1 ? '' : 's'}`; };
+    ['#pct','#qc','#rd'].forEach(id => b.querySelector(id).oninput = b.querySelector(id).onchange = draw);
+    b.querySelector('#all').onchange = e => { sel = e.target.checked ? new Set(base.map(p => p.id)) : new Set(); draw(); };
+    b.querySelector('#cx').onclick = closeModal; draw();
+    b.querySelector('#go').onclick = async e => { const pct = numIn(b.querySelector('#pct').value); if (!pct) return toast('Escribí el porcentaje', 'warn'); if (!sel.size) return toast('No hay productos tildados', 'warn');
+      e.target.disabled = true; let n = 0;
+      try { for (const p of base.filter(p => sel.has(p.id))) { const v = calc(p); chk(await sb.from('productos').update({ precio_costo: v.costo, precio_venta: v.venta, updated_at: new Date().toISOString() }).eq('id', p.id)); n++; } }
+      catch(err) { toast(`Se actualizaron ${n} y falló uno: ${err.message}`, 'err'); }
+      loadProdCache().catch(() => {}); closeModal(); toast(`Precios actualizados ${pct > 0 ? '+' : ''}${pct}% en ${n} producto${n===1?'':'s'}`); after && after(); };
+  }); }
 function editProducto(p, after){
   const isNew = !p.id;
   modal(isNew ? 'Nuevo producto' : 'Editar producto', `<form id="pf" class="form">
@@ -925,10 +945,12 @@ function editProducto(p, after){
     <label>Stock mínimo (alerta)<input name="stock_minimo" inputmode="decimal" value="${p.stock_minimo??0}"></label>
     <label>Unidad<select name="unidad">${['unidad','kg','litro','pack','caja'].map(u=>`<option ${p.unidad===u?'selected':''}>${u}</option>`).join('')}</select></label>
     <label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="pesable" ${p.pesable ? 'checked' : ''} style="min-height:auto;width:18px;height:18px"> Se vende por peso en la balanza (el precio de venta es <b>por kg</b> y el stock en kg)</label>
+    ${p.id ? '<div class="full" id="plotes"></div>' : '<label>Vencimiento (opcional)<input name="vto_inicial" type="date"></label>'}
     <label>Código de balanza (PLU)<input name="plu" value="${esc(p.plu ?? '')}" inputmode="numeric" placeholder="ej: 1001 — el mismo que tiene cargado la balanza"></label>
     <div class="full row" style="justify-content:space-between;margin-top:6px">${!isNew?'<button type="button" class="btn bad sm" id="del">Dar de baja</button>':'<span></span>'}
      <div class="row"><button type="button" class="btn sec" id="cx">Cancelar</button><button class="btn">Guardar</button></div></div></form>`, b => {
     if (!(p.codigo_barras && isNew) && !TOUCH) b.querySelector('[name=codigo_barras]').focus();
+    if (p.id) dibujarLotes(p, b.querySelector('#plotes'));
     b.querySelector('#camp').onclick = () => camScan(code => { b.querySelector('[name=codigo_barras]').value = code; if (!TOUCH) b.querySelector('[name=nombre]').focus(); });
     b.querySelector('[name=codigo_barras]').onchange = e => { e.target.value = normCode(e.target.value); };
     b.querySelector('[name=codigo_barras]').onkeydown = e => { if (e.key==='Enter') { e.preventDefault(); b.querySelector('[name=nombre]').focus(); } };
@@ -956,6 +978,7 @@ function editProducto(p, after){
         if (otroP) { beep(false); return toast(`El código de balanza ${row.plu} ya lo usa "${otroP.nombre}".`, 'err'); } }
       let saved;
       if (isNew) { row.stock = numIn(d.stock); saved = chk(await sb.from('productos').insert(row).select().single());
+        if (d.vto_inicial) { await sb.from('lotes_vencimiento').insert({ producto_id: saved.id, vencimiento: d.vto_inicial, cantidad: row.stock || null }); loadVenc(); }
         if (row.stock) await sb.from('movimientos_stock').insert({producto_id:saved.id, tipo:'inicial', cantidad:row.stock, stock_resultante:row.stock, referencia:'Alta de producto'}); }
       else saved = chk(await sb.from('productos').update(row).eq('id', p.id).select().single());
       pcPut(saved); closeModal(); toast('Producto guardado'); after && after(saved); };
@@ -1062,13 +1085,42 @@ function editCombo(c){
       } catch(err) { e.target.disabled = false; toast(/combos_codigo_key/.test(err.message) ? 'Ese código ya lo usa otro combo' : err.message, 'err'); } };
   }); }
 
+// ===================== VENCIMIENTOS =====================
+let vencCount = 0;
+async function loadVenc(){ const r = await sb.from('v_por_vencer').select('id', {count:'exact', head:true}); if (!r.error) { vencCount = r.count || 0; if ($('#nav')) renderNav(); } }
+const fVto = (d, dias) => `<b class="${dias < 0 ? 'err' : dias <= 3 ? 'warn' : ''}">${fday(d)}</b> <span class="mut">${dias < 0 ? `(vencido hace ${-dias} día${dias===-1?'':'s'})` : dias === 0 ? '(vence hoy)' : `(en ${dias} día${dias===1?'':'s'})`}</span>`;
+async function dibujarLotes(p, box){
+  if (!box) return;
+  const L = chk(await sb.from('lotes_vencimiento').select('*').eq('producto_id', p.id).eq('estado', 'activo').order('vencimiento'));
+  const hoy = new Date(new Date().toDateString());
+  box.innerHTML = `<div class="card" style="padding:10px 12px"><b>Vencimientos</b>${L.length ? `<table style="margin-top:6px"><tbody>${L.map(l => `<tr><td>${fVto(l.vencimiento, Math.round((new Date(l.vencimiento + 'T00:00:00') - hoy) / 864e5))}</td><td class="n">${l.cantidad != null ? qf(l.cantidad) + ' u.' : ''}</td><td><button type="button" class="btn sec sm" data-lq="${l.id}">Quitar</button></td></tr>`).join('')}</tbody></table>` : '<div class="mut" style="font-size:13px">Sin vencimientos cargados.</div>'}
+    <div class="row" style="margin-top:8px"><input type="date" id="lv"><input id="lc" inputmode="decimal" placeholder="cantidad (opcional)" style="width:150px"><button type="button" class="btn sec sm" id="la">+ Agregar vencimiento</button></div></div>`;
+  box.querySelector('#la').onclick = async () => { const v = box.querySelector('#lv').value; if (!v) return toast('Elegí la fecha de vencimiento', 'warn');
+    chk(await sb.from('lotes_vencimiento').insert({ producto_id: p.id, vencimiento: v, cantidad: numIn(box.querySelector('#lc').value) || null })); toast('Vencimiento agregado'); loadVenc(); dibujarLotes(p, box); };
+  box.querySelectorAll('[data-lq]').forEach(x => x.onclick = async () => { chk(await sb.from('lotes_vencimiento').update({ estado: 'agotado', resuelto_en: new Date().toISOString() }).eq('id', +x.dataset.lq)); loadVenc(); dibujarLotes(p, box); });
+}
+
 // ===================== STOCK BAJO =====================
 R.stock = async () => {
-  const [bajo, notis] = await Promise.all([sb.from('v_stock_bajo').select('*'), sb.from('notificaciones').select('*').eq('leida',false).order('created_at',{ascending:false}).limit(50)]);
-  const L = chk(bajo), N = chk(notis);
-  $('#main').innerHTML = `<h1>Stock bajo</h1><div class="row" style="margin-bottom:12px"><button class="btn" id="gp">Armar pedidos a proveedores</button>${N.length?`<button class="btn sec" id="rd">Marcar ${N.length} avisos como leídos</button>`:''}</div>
+  const [bajo, notis, venc] = await Promise.all([sb.from('v_stock_bajo').select('*'), sb.from('notificaciones').select('*').eq('leida',false).order('created_at',{ascending:false}).limit(50), sb.from('v_por_vencer').select('*')]);
+  const L = chk(bajo), N = chk(notis), V = chk(venc); vencCount = V.length;
+  $('#main').innerHTML = `<h1>Stock y vencimientos</h1>
+   <h2 style="margin-top:0">Próximos a vencer <span class="mut" style="font-size:14px;font-weight:400">(aviso con ${cfg.dias_aviso_vencimiento ?? 15} días de anticipación · se cambia en Configuración)</span></h2>
+   <div class="tbl" style="margin-bottom:18px"><table><thead><tr><th>Producto</th><th>Vence</th><th class="n">Cantidad del lote</th><th class="n">Stock actual</th><th></th></tr></thead><tbody>
+   ${V.length ? V.map(l => `<tr class="${l.dias < 0 ? 'low' : ''}"><td><b>${esc(l.nombre)}</b><div class="mut" style="font-size:12px">${esc(l.codigo_barras || '')}</div></td><td>${fVto(l.vencimiento, l.dias)}</td><td class="n">${l.cantidad != null ? qf(l.cantidad) : '—'}</td><td class="n">${qf(l.stock)}</td>
+     <td style="white-space:nowrap"><button class="btn sec sm" data-vok="${l.id}" title="Ya se vendió todo ese lote">Ya se vendió</button> <button class="btn bad sm" data-vret="${l.id}">Retirar y descontar</button></td></tr>`).join('') : '<tr><td colspan="5" class="empty">Nada por vencer. Los vencimientos se cargan al recibir mercadería o en cada producto.</td></tr>'}</tbody></table></div>
+   <h2>Stock bajo el mínimo</h2><div class="row" style="margin-bottom:12px"><button class="btn" id="gp">Armar pedidos a proveedores</button>${N.length?`<button class="btn sec" id="rd">Marcar ${N.length} avisos como leídos</button>`:''}</div>
    <div class="tbl"><table><thead><tr><th>Producto</th><th>Código</th><th class="n">Stock</th><th class="n">Mínimo</th><th class="n">Sugerido pedir</th><th>Proveedor</th></tr></thead><tbody>
    ${L.length ? L.map(p=>`<tr class="low"><td><b>${esc(p.nombre)}</b></td><td>${esc(p.codigo_barras||'')}</td><td class="n">${qf(p.stock)}</td><td class="n">${qf(p.stock_minimo)}</td><td class="n">${qf(p.sugerido_pedir)}</td><td>${esc(p.proveedor||'— sin proveedor')} ${p.proveedor_telefono?`<span class="mut">${esc(p.proveedor_telefono)}</span>`:''}</td></tr>`).join('') : '<tr><td colspan="6" class="empty">Todo en orden: ningún producto está por debajo de su mínimo.</td></tr>'}</tbody></table></div>`;
+  $('#main').querySelectorAll('[data-vok]').forEach(b => b.onclick = async () => { chk(await sb.from('lotes_vencimiento').update({ estado: 'agotado', resuelto_en: new Date().toISOString() }).eq('id', +b.dataset.vok)); toast('Listo'); loadVenc(); go('stock'); });
+  $('#main').querySelectorAll('[data-vret]').forEach(b => b.onclick = () => { const l = V.find(x => x.id === +b.dataset.vret);
+    modal('Retirar mercadería vencida', `<p><b>${esc(l.nombre)}</b> · vence ${fday(l.vencimiento)}</p><label>Cantidad que se retira (se descuenta del stock)<input id="rq" inputmode="decimal" value="${l.cantidad != null ? Math.min(Number(l.cantidad), Math.max(0, Number(l.stock))) : ''}" autofocus></label>
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="cx">Cancelar</button><button class="btn bad" id="ok">Retirar</button></div>`, m => {
+      m.querySelector('#cx').onclick = closeModal;
+      m.querySelector('#ok').onclick = async () => { const q = numIn(m.querySelector('#rq').value);
+        if (q > 0) chk(await sb.rpc('ajustar_stock', { p_producto_id: l.producto_id, p_cantidad: -q, p_motivo: 'Mercadería vencida' }));
+        chk(await sb.from('lotes_vencimiento').update({ estado: 'retirado', resuelto_en: new Date().toISOString() }).eq('id', l.id));
+        closeModal(); toast(q > 0 ? `Se descontaron ${qf(q)} del stock (mercadería vencida)` : 'Lote marcado como retirado'); loadVenc(); loadProdCache().catch(()=>{}); go('stock'); }; }); });
   $('#rd')?.addEventListener('click', async () => { chk(await sb.from('notificaciones').update({leida:true}).eq('leida',false)); notifCount = 0; go('stock'); });
   $('#gp').onclick = async () => { $('#gp').disabled = true;
     try {
@@ -1165,11 +1217,17 @@ function recibirCompra(c, est, after){
     modal('Recibir mercadería · compra #' + c.id, `<p class="mut">Al confirmar se suma la mercadería al stock y se actualizan los costos.</p><div class="form">
       <label>Nº factura / remito<input id="cp" autofocus></label><label>Vencimiento de pago<input id="vt" type="date"></label>
       <label>Total de la factura<input id="tt" inputmode="decimal" value="${est}"></label><label>IVA discriminado (crédito fiscal)<input id="iv" inputmode="decimal" value="0"></label></div>
+      ${(c.compra_items || []).some(i => i.producto_id) ? `<h3 style="margin:14px 0 4px;font-size:15px">Vencimientos (opcional)</h3><p class="mut" style="margin:0 0 6px;font-size:13px">Poné la fecha de vencimiento de lo que llegó y el sistema te avisa antes de que se venza.</p>
+      <table><tbody>${c.compra_items.filter(i => i.producto_id).map((i, k) => `<tr><td>${esc(i.productos?.nombre)}</td><td class="n">${qf(i.cantidad)}</td><td class="n"><input type="date" data-vto="${k}" style="width:160px"></td></tr>`).join('')}</tbody></table>` : ''}
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="cx">Cancelar</button><button class="btn" id="ok">Confirmar recepción</button></div>`, m => {
       m.querySelector('#cx').onclick = closeModal;
       m.querySelector('#ok').onclick = async () => {
         chk(await sb.from('compras').update({comprobante: m.querySelector('#cp').value || null, vencimiento: m.querySelector('#vt').value || null, total: numIn(m.querySelector('#tt').value), iva_credito: numIn(m.querySelector('#iv').value)}).eq('id', c.id));
-        chk(await sb.rpc('recibir_compra', {p_compra_id:c.id})); closeModal(); toast('Mercadería recibida: stock actualizado'); after && after(); };
+        chk(await sb.rpc('recibir_compra', {p_compra_id:c.id}));
+        const its = (c.compra_items || []).filter(i => i.producto_id), lotes = [...m.querySelectorAll('[data-vto]')].filter(x => x.value).map(x => { const i = its[+x.dataset.vto];
+          return { producto_id: i.producto_id, vencimiento: x.value, cantidad: i.cantidad, compra_id: c.id }; });
+        if (lotes.length) { const r = await sb.from('lotes_vencimiento').insert(lotes); if (r.error) toast('Stock actualizado, pero no se guardaron los vencimientos: ' + r.error.message, 'err'); }
+        closeModal(); toast('Mercadería recibida: stock actualizado' + (lotes.length ? ` · ${lotes.length} vencimiento(s) registrados` : '')); loadVenc(); after && after(); };
     });
 }
 function nuevoPedido(P, directo = false, inicial = [], opts = {}){
@@ -1249,7 +1307,7 @@ function nuevoPedido(P, directo = false, inicial = [], opts = {}){
         const c = chk(await sb.from('compras').insert({proveedor_id:P.id, observaciones:obs||null}).select().single());
         chk(await sb.from('compra_items').insert(pedir.map(i => ({compra_id:c.id, producto_id:i.id, cantidad:i.cantidad, costo_unitario:i.costo}))));
         const after = async () => { if (opts.onDone) return opts.onDone(c); if (view === 'proveedores') { await R.proveedores(); cuentaProveedor(P.id); } else go(view); };
-        if (directo) { const full = chk(await sb.from('compras').select('*, compra_items(cantidad,costo_unitario,subtotal,productos(nombre))').eq('id', c.id).single());
+        if (directo) { const full = chk(await sb.from('compras').select('*, compra_items(producto_id,cantidad,costo_unitario,subtotal,productos(nombre))').eq('id', c.id).single());
           return recibirCompra(full, full.compra_items.reduce((s,i)=>s+Number(i.subtotal),0), after); }
         // Si cambió o cargó el email del proveedor, queda guardado para la próxima
         if (mandar && para !== String(P.email || '').trim().toLowerCase()) { await sb.from('proveedores').update({email: para}).eq('id', P.id); P.email = para; loadRefs().catch(()=>{}); }
@@ -1588,6 +1646,37 @@ R.historial = async () => {
 };
 
 // ===================== REPORTES E IVA =====================
+// ===================== ROTACIÓN DE PRODUCTOS =====================
+R.rotacion = async () => {
+  let dias = +(sessionStorage.getItem('rot_dias') || 30), filtro = sessionStorage.getItem('rot_f') || 'todos';
+  $('#main').innerHTML = `<h1>Rotación de productos</h1><p class="mut" style="margin-top:-6px">Qué se vende, qué no y cuánto deja cada producto. <b>A</b> = el 80% de lo que facturás (los que no pueden faltar) · <b>B</b> = el 15% siguiente · <b>C</b> = venden poco · <b>Sin ventas</b> = candidatos a sacar.</p>
+    <div class="row" style="margin-bottom:10px"><select id="rdias">${[7,15,30,60,90,180].map(d => `<option value="${d}" ${d===dias?'selected':''}>Últimos ${d} días</option>`).join('')}</select>
+      <div class="row" id="rfil" style="gap:6px">${[['todos','Todos'],['A','A · los que más venden'],['B','B'],['C','C · venden poco'],['sin_venta','Sin ventas'],['sacar','Para revisar']].map(([k,l]) => `<button class="btn ${k===filtro?'':'sec'} sm" data-f="${k}">${l}</button>`).join('')}</div>
+      <button class="btn sec sm" id="rcsv">Descargar CSV</button></div>
+    <div class="kpis" id="rk"></div><div class="tbl"><table><thead><tr><th>Clase</th><th>Producto</th><th class="n">Vendidas</th><th class="n">Facturado</th><th class="n">Ganancia</th><th class="n">% ventas</th><th class="n">Stock</th><th class="n">Alcanza para</th><th>Última venta</th><th>Sugerencia</th></tr></thead><tbody id="rt"><tr><td colspan="10" class="empty">Calculando…</td></tr></tbody></table></div>`;
+  const sug = r => r.clase === 'sin_venta' ? (Number(r.stock) > 0 ? '<span class="err">No se vendió en el período: liquidar o dejar de comprar</span>' : '<span class="mut">Sin stock ni ventas</span>')
+    : r.clase === 'A' && r.dias_cobertura != null && Number(r.dias_cobertura) <= 7 ? '<span class="warn">Se vende mucho y alcanza para poco: reponer</span>'
+    : r.clase === 'C' && Number(r.dias_cobertura) > dias * 3 ? '<span class="warn">Mucho stock para lo que se vende: pedir menos</span>'
+    : r.clase === 'A' ? '<span class="ok">Producto estrella</span>' : '';
+  const load = async () => {
+    const R0 = chk(await sb.rpc('rotacion_productos', { p_dias: dias }));
+    const tot = R0.reduce((t, r) => t + Number(r.facturado), 0), gan = R0.reduce((t, r) => t + Number(r.ganancia), 0), cnt = k => R0.filter(r => r.clase === k).length;
+    $('#rk').innerHTML = `<div class="kpi"><span>Facturado en ${dias} días</span><b>${$$(tot)}</b></div><div class="kpi"><span>Ganancia bruta estimada</span><b>${$$(gan)}</b></div>
+      <div class="kpi"><span>Clase A</span><b class="ok">${cnt('A')}</b></div><div class="kpi"><span>Clase C</span><b class="warn">${cnt('C')}</b></div><div class="kpi"><span>Sin ventas</span><b class="${cnt('sin_venta')?'err':''}">${cnt('sin_venta')}</b></div>`;
+    const L = R0.filter(r => filtro === 'todos' || r.clase === filtro || (filtro === 'sacar' && (r.clase === 'sin_venta' && Number(r.stock) > 0 || r.clase === 'C' && Number(r.dias_cobertura) > dias * 3)));
+    const pill = c => `<span class="pill ${c==='A'?'pagada':c==='sin_venta'?'anulada':'pendiente'}">${c==='sin_venta'?'sin ventas':c}</span>`;
+    $('#rt').innerHTML = L.map(r => `<tr><td>${pill(r.clase)}</td><td><b>${esc(r.nombre)}</b><div class="mut" style="font-size:12px">${esc([r.categoria, r.proveedor].filter(Boolean).join(' · '))}</div></td>
+      <td class="n">${qf(r.unidades)}</td><td class="n">${$$(r.facturado)}</td><td class="n">${$$(r.ganancia)}</td><td class="n">${Number(r.participacion).toLocaleString('es-AR')}%</td><td class="n">${qf(r.stock)}</td>
+      <td class="n">${r.dias_cobertura != null ? qf(r.dias_cobertura) + ' días' : '—'}</td><td style="font-size:13px">${r.ultima_venta ? fday(r.ultima_venta) + (r.dias_sin_venta ? ` <span class="mut">(hace ${r.dias_sin_venta} d)</span>` : '') : '<span class="mut">nunca</span>'}</td><td style="font-size:13px">${sug(r)}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">No hay productos en este grupo</td></tr>';
+    $('#rcsv').onclick = () => { const head = ['Clase','Producto','Codigo','Categoria','Proveedor','Vendidas','Facturado','Ganancia','% ventas','Stock','Dias de cobertura','Ultima venta'];
+      const rows = L.map(r => [r.clase, r.nombre, r.codigo_barras || '', r.categoria || '', r.proveedor || '', r.unidades, r.facturado, r.ganancia, r.participacion, r.stock, r.dias_cobertura ?? '', r.ultima_venta ? r.ultima_venta.slice(0,10) : '']);
+      const csv = '﻿' + [head, ...rows].map(x => x.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = `rotacion_${dias}_dias.csv`; a.click(); };
+  };
+  $('#rdias').onchange = e => { dias = +e.target.value; sessionStorage.setItem('rot_dias', dias); load(); };
+  $('#rfil').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filtro = b.dataset.f; sessionStorage.setItem('rot_f', filtro); $('#rfil').querySelectorAll('[data-f]').forEach(x => x.classList.toggle('sec', x !== b)); load(); });
+  load();
+};
 R.reportes = async () => {
   const [d, m, a, t] = await Promise.all([sb.from('v_ventas_diarias').select('*').limit(30), sb.from('v_iva_mensual').select('*').limit(12), sb.from('v_iva_ventas').select('*').limit(36), sb.from('v_productos_mas_vendidos').select('*').limit(15)]);
   const D = chk(d), M = chk(m), A = chk(a), T = chk(t); const mx = Math.max(1, ...D.map(x=>Number(x.total)));
@@ -1610,6 +1699,7 @@ R.config = async () => {
     <label>Punto de venta ARCA<input name="punto_venta" type="number" value="${cfg.punto_venta||1}"></label><label>Inicio de actividades<input name="inicio_actividades" type="date" value="${cfg.inicio_actividades||''}"></label>
     <label class="full">Domicilio comercial (como figura en el ticket)<input name="domicilio" value="${esc(cfg.domicilio||'')}"></label>
     <label>Teléfono del negocio (va en las notas de pedido)<input name="telefono_negocio" value="${esc(cfg.telefono_negocio||'')}"></label>
+    <label>Avisar vencimientos con cuántos días de anticipación<input name="dias_aviso_vencimiento" type="number" min="1" max="120" value="${cfg.dias_aviso_vencimiento ?? 15}"></label>
     <label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="permitir_venta_sin_stock" ${cfg.permitir_venta_sin_stock !== false ? 'checked' : ''} style="min-height:auto;width:18px;height:18px"> Permitir vender productos sin stock suficiente (si lo destildás, la caja no deja vender más de lo que hay)</label>
     <h2 class="full" style="margin-bottom:0">Mercado Pago — transferencias</h2>
     <label>Alias<input name="mp_alias" value="${esc(cfg.mp_alias||'')}" placeholder="ej: autoservicio.mp"></label><label>CVU<input name="mp_cvu" value="${esc(cfg.mp_cvu||'')}" inputmode="numeric"></label>
@@ -1706,7 +1796,7 @@ R.config = async () => {
       const x = await sb.from('usuarios_sistema').upsert({...d, activo:true}, {onConflict:'email'}); if (x.error) return toast(x.error.message, 'err'); toast('Usuario autorizado: ' + d.email); usDraw(); };
   };
   usDraw();
-  $('#cf').onsubmit = async e => { e.preventDefault(); const d = formData(e.target); d.punto_venta = +d.punto_venta || 1; d.inicio_actividades = d.inicio_actividades || null; d.updated_at = new Date().toISOString();
+  $('#cf').onsubmit = async e => { e.preventDefault(); const d = formData(e.target); d.punto_venta = +d.punto_venta || 1; d.dias_aviso_vencimiento = Math.max(1, +d.dias_aviso_vencimiento || 15); d.inicio_actividades = d.inicio_actividades || null; d.updated_at = new Date().toISOString();
     d.latitud = d.latitud === '' ? null : -Math.abs(numIn(d.latitud)); d.longitud = d.longitud === '' ? null : -Math.abs(numIn(d.longitud)); // en Argentina ambas son negativas
     [cfg] = chk(await sb.from('configuracion').update(d).eq('id',1).select()); renderNav(); toast('Configuración guardada'); };
 };
