@@ -642,9 +642,14 @@ function cobrar(){
       box.querySelector('#plines').innerHTML = pagos.map((p,i) => `<div class="row" style="margin-bottom:6px"><select data-pm="${i}">${Object.entries(MEDIOS).map(([k,l]) => `<option value="${k}" ${p.medio===k?'selected':''}>${l}</option>`).join('')}</select>
         <input data-pv="${i}" value="${p.monto}" inputmode="decimal" style="width:150px">${pagos.length>1?`<button class="btn sec sm" data-px="${i}">✕</button>`:''}</div>`).join('');
       box.querySelectorAll('[data-pm]').forEach(s => s.onchange = () => { pagos[+s.dataset.pm].medio = s.value; draw(); });
-      box.querySelectorAll('[data-pv]').forEach(s => s.onchange = () => { pagos[+s.dataset.pv].monto = numIn(s.value); draw(); });
+      box.querySelectorAll('[data-pv]').forEach(s => { s.onfocus = () => s.select(); s.onchange = () => { const i = +s.dataset.pv; pagos[i].monto = numIn(s.value);
+        // Pago combinado: la última línea se completa sola con lo que falta
+        if (pagos.length > 1 && i < pagos.length - 1) { const otros = pagos.slice(0, -1).reduce((t,p)=>t+p.monto,0); pagos[pagos.length-1].monto = Math.max(0, Math.round((total - otros)*100)/100); }
+        draw(); }; });
       box.querySelectorAll('[data-px]').forEach(s => s.onclick = () => { pagos.splice(+s.dataset.px,1); draw(); });
       box.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', pagos.length===1 && pagos[0].medio===b.dataset.m));
+      const sumP = Math.round(pagos.reduce((t,p)=>t+p.monto,0)*100)/100, dif = Math.round((total - sumP)*100)/100;
+      if (pagos.length > 1) box.querySelector('#plines').insertAdjacentHTML('beforeend', `<div class="mut" style="font-size:13px">Suma ${$$(sumP)} de ${$$(total)}${dif > 0.009 ? ` · <b class="err">falta ${$$(dif)}</b>` : dif < -0.009 ? ` · <b class="err">sobra ${$$(-dif)}</b>` : ' · <b class="ok">completo</b>'}</div>`);
       const ef = pagos.filter(p => p.medio==='efectivo').reduce((s,p)=>s+p.monto,0);
       box.querySelector('#efx').style.display = ef ? 'grid' : 'none';
       box.querySelector('#qrinfo').style.display = pagos.some(p => p.medio==='qr') ? 'block' : 'none';
@@ -659,7 +664,12 @@ function cobrar(){
       const pc = numIn(box.querySelector('#pagacon').value); box.querySelector('#vuelto').textContent = $$(pc > ef ? pc - ef : 0);
     };
     box.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { pagos = [{medio:b.dataset.m, monto: total}]; draw(); });
-    box.querySelector('#addp').onclick = () => { const rest = Math.max(0, total - pagos.reduce((s,p)=>s+p.monto,0)); pagos.push({medio:'debito', monto: Math.round(rest*100)/100}); draw(); };
+    box.querySelector('#addp').onclick = () => { const usado = new Set(pagos.map(p=>p.medio)); const medio = ['transferencia','efectivo','debito','credito','qr'].find(m => !usado.has(m) && MEDIOS[m]) || 'debito';
+      const rest = Math.max(0, Math.round((total - pagos.reduce((t,p)=>t+p.monto,0))*100)/100);
+      if (rest > 0) { pagos.push({medio, monto: rest}); draw(); return; }
+      // Todo estaba en un solo medio: se parte y se pide cuánto va en el primero (el resto pasa solo al segundo)
+      pagos.push({medio, monto: 0}); draw(); const f = box.querySelector('[data-pv="0"]'); f.focus(); f.select();
+      toast('Escribí cuánto paga en ' + MEDIOS[pagos[0].medio] + ': el resto pasa solo a ' + MEDIOS[medio]); };
     box.querySelector('#pagacon').oninput = draw;
     let ct; box.querySelector('#clibus').oninput = e => { clearTimeout(ct); ct = setTimeout(async () => {
       const L = await buscarClientes(e.target.value); const r = box.querySelector('#clires');
